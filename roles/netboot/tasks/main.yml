@@ -1,0 +1,47 @@
+# Publish this node's /boot/firmware to the UDM's TFTP root under its serial.
+#
+# The node's own boot partition is the source of truth, so the kernel served
+# over TFTP always matches the kernel modules installed on the SD card.
+# If TFTP is ever unavailable, the Pi falls back to booting the same files
+# from SD.
+
+- name: Read Pi serial number (TFTP directory name)
+  ansible.builtin.shell: tr -d '\0' < /proc/device-tree/serial-number | tail -c 8
+  register: serial_cmd
+  changed_when: false
+
+- name: Compute boot-files fingerprint
+  ansible.builtin.shell: >-
+    set -o pipefail;
+    tar -C /boot/firmware {{ netboot_tar_excludes }} --sort=name --mtime=@0
+    --owner=0 --group=0 -cf - . | sha256sum | cut -d' ' -f1
+  args: { executable: /bin/bash }
+  become: true
+  register: local_hash
+  changed_when: false
+
+- name: Read fingerprint published on the UDM
+  ansible.builtin.command: >-
+    ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new {{ udm_user }}@{{ udm_host }}
+    cat {{ udm_tftp_root }}/{{ netboot_serial }}/.homelab-hash
+  delegate_to: localhost
+  become: false
+  register: remote_hash
+  changed_when: false
+  failed_when: false
+
+- name: Stream boot files to the UDM
+  when: remote_hash.stdout | trim != local_hash.stdout | trim
+  ansible.builtin.shell: >-
+    set -o pipefail;
+    ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new {{ ansible_user }}@{{ ansible_host }}
+    "sudo tar -C /boot/firmware {{ netboot_tar_excludes }} --sort=name --mtime=@0 --owner=0 --group=0 -cf - ."
+    | ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new {{ udm_user }}@{{ udm_host }}
+    'set -e; d={{ udm_tftp_root }}/{{ netboot_serial }};
+    rm -rf "$d.new"; mkdir -p "$d.new"; tar -C "$d.new" -xf -;
+    echo {{ local_hash.stdout | trim }} > "$d.new/.homelab-hash";
+    chmod -R a+rX "$d.new"; rm -rf "$d.old";
+    if [ -d "$d" ]; then mv "$d" "$d.old"; fi; mv "$d.new" "$d"; rm -rf "$d.old"'
+  args: { executable: /bin/bash }
+  delegate_to: localhost
+  become: false

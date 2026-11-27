@@ -1,0 +1,14 @@
+[Unit]
+Description=Homelab: enable TFTP netboot for Raspberry Pis in dnsmasq
+After=network-online.target udapi-server.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Give udapi-server time to generate dnsmasq config after boot.
+ExecStartPre=/bin/sleep 30
+ExecStart=/bin/sh /data/homelab/homelab-netboot.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

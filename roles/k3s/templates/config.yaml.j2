@@ -1,0 +1,13 @@
+# Managed by Ansible (github.com/fffinkel/homelab)
+token: {{ k3s_token | to_json }}
+node-name: {{ inventory_hostname }}
+node-ip: {{ ansible_host }}
+{% if k3s_is_first %}
+cluster-init: true
+{% else %}
+server: https://{{ k3s_api_endpoint }}:6443
+{% endif %}
+{{ k3s_common_args | to_nice_yaml }}
+{%- if k3s_is_server %}
+{{ k3s_server_args | to_nice_yaml }}
+{%- endif %}

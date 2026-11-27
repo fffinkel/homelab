@@ -1,0 +1,69 @@
+- name: Fail early if the join token is missing
+  ansible.builtin.assert:
+    that: k3s_token is defined and k3s_token not in ['', 'CHANGE_ME']
+    fail_msg: "Set k3s_token in inventory/group_vars/all/secrets.yml (run: make secrets)"
+
+- name: Determine node role
+  ansible.builtin.set_fact:
+    k3s_is_server: "{{ inventory_hostname in groups['k3s_servers'] }}"
+    k3s_is_first: "{{ inventory_hostname == groups['k3s_servers'][0] }}"
+
+- name: Create k3s config dir
+  ansible.builtin.file:
+    path: /etc/rancher/k3s
+    state: directory
+    mode: "0755"
+
+- name: Write k3s config
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml
+    mode: "0600"
+  register: k3s_config
+
+- name: Download k3s installer
+  ansible.builtin.get_url:
+    url: https://get.k3s.io
+    dest: /usr/local/bin/k3s-install.sh
+    mode: "0755"
+
+- name: Check installed k3s version
+  ansible.builtin.command: k3s --version
+  register: k3s_installed
+  changed_when: false
+  failed_when: false
+
+- name: Install k3s
+  when: k3s_version not in (k3s_installed.stdout | default(''))
+  ansible.builtin.command: /usr/local/bin/k3s-install.sh {{ 'server' if k3s_is_server else 'agent' }}
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+  register: k3s_install
+
+- name: Restart k3s when config changes
+  when: k3s_config.changed and k3s_install is skipped
+  ansible.builtin.systemd:
+    name: "{{ 'k3s' if k3s_is_server else 'k3s-agent' }}"
+    state: restarted
+
+- name: Wait for API on servers
+  when: k3s_is_server
+  ansible.builtin.wait_for:
+    port: 6443
+    timeout: 300
+
+- name: Fetch kubeconfig to the workstation
+  when: k3s_is_first
+  block:
+    - name: Read kubeconfig
+      ansible.builtin.slurp:
+        src: /etc/rancher/k3s/k3s.yaml
+      register: kubeconfig_raw
+
+    - name: Write ./kubeconfig (gitignored)
+      ansible.builtin.copy:
+        content: "{{ kubeconfig_raw.content | b64decode | replace('127.0.0.1', k3s_api_endpoint) | replace(': default', ': homelab') }}"
+        dest: "{{ playbook_dir }}/../kubeconfig"
+        mode: "0600"
+      delegate_to: localhost
+      become: false

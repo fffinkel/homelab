@@ -1,0 +1,23 @@
+# First-time node prep: base OS, publish boot files to the UDM, then switch
+# the EEPROM to network-first boot (reboots into a netboot).
+- name: Prepare nodes and enable netboot
+  hosts: cluster
+  become: true
+  roles:
+    - base
+    - netboot     # files must be on the UDM before we flip the boot order
+    - eeprom
+  post_tasks:
+    - name: Flush pending reboots
+      ansible.builtin.meta: flush_handlers
+
+    - name: Report how the node booted
+      ansible.builtin.shell: >-
+        vcgencmd bootloader_config | grep -E '^(BOOT_ORDER|TFTP_IP)=';
+        echo "boot_mode=$(od -An -tu4 --endian=big /proc/device-tree/chosen/bootloader/boot-mode 2>/dev/null | tr -d ' ')"
+      register: bootinfo
+      changed_when: false
+
+    - name: Show boot info (boot_mode 2 = network, 1 = SD)
+      ansible.builtin.debug:
+        msg: "{{ bootinfo.stdout_lines }}"

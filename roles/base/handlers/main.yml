@@ -1,0 +1,8 @@
+- name: Restart journald
+  ansible.builtin.systemd:
+    name: systemd-journald
+    state: restarted
+
+- name: Reboot
+  ansible.builtin.reboot:
+    reboot_timeout: 600

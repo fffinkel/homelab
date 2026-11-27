@@ -1,0 +1,22 @@
+# --- Secrets: never commit ---
+inventory/group_vars/all/secrets.yml
+.vault-pass
+*.key
+*.pem
+id_*
+!id_*.pub
+
+# Cluster credentials fetched from the servers
+kubeconfig
+*.kubeconfig
+
+# Downloaded OS images / build output
+images/
+build/
+
+# Ansible
+*.retry
+.ansible/
+
+# macOS
+.DS_Store

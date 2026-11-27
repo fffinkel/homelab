@@ -1,0 +1,28 @@
+# Configure the Pi 5 bootloader to try TFTP from the UDM first, then SD.
+- name: Read current EEPROM config
+  ansible.builtin.command: rpi-eeprom-config
+  register: eeprom_current
+  changed_when: false
+
+- name: Build desired EEPROM config
+  vars:
+    managed_re: '^(BOOT_ORDER|TFTP_IP|TFTP_PREFIX)='
+  ansible.builtin.set_fact:
+    eeprom_managed: "{{ ['BOOT_ORDER=' ~ eeprom_boot_order, 'TFTP_IP=' ~ udm_host, 'TFTP_PREFIX=0'] }}"
+    eeprom_existing: "{{ eeprom_current.stdout_lines | select('match', managed_re) | sort }}"
+    eeprom_kept: "{{ eeprom_current.stdout_lines | reject('match', managed_re) | list }}"
+
+- name: Apply EEPROM config if it changed
+  vars:
+    eeprom_desired: "{{ (eeprom_kept + eeprom_managed) | join('\n') }}"
+  when: eeprom_existing != (eeprom_managed | sort)
+  block:
+    - name: Write staged EEPROM config
+      ansible.builtin.copy:
+        dest: /tmp/bootconf.txt
+        content: "{{ eeprom_desired }}\n"
+        mode: "0644"
+
+    - name: Stage EEPROM update (applied on next reboot)
+      ansible.builtin.command: rpi-eeprom-config --apply /tmp/bootconf.txt
+      notify: Reboot

@@ -1,0 +1,41 @@
+# Non-secret cluster settings. Secrets live in secrets.yml (gitignored);
+# see secrets.example.yml.
+
+ansible_user: pi
+
+# --- UDM Pro ---------------------------------------------------------------
+# TODO: set to your UDM Pro's LAN IP.
+udm_host: 192.168.1.1
+udm_user: root
+udm_tftp_root: /data/tftpboot   # /data persists across reboots and firmware updates
+
+# --- Netboot ---------------------------------------------------------------
+# EEPROM BOOT_ORDER is read right-to-left: 2 = network, 1 = SD, f = restart.
+# 0xf12 = try network first, fall back to SD, then loop.
+eeprom_boot_order: "0xf12"
+
+# Files from /boot/firmware NOT copied to TFTP (other Pi models' kernels).
+netboot_excludes:
+  - kernel.img
+  - kernel7.img
+  - kernel7l.img
+  - kernel8.img
+  - initramfs7
+  - initramfs7l
+  - initramfs8
+  - "bcm27[01]*.dtb"
+
+# --- k3s -------------------------------------------------------------------
+k3s_version: v1.33.5+k3s1
+k3s_api_endpoint: "{{ hostvars[groups['k3s_servers'][0]].ansible_host }}"
+k3s_server_args:
+  disable:
+    - servicelb      # swap for MetalLB / kube-vip later if you want LoadBalancer IPs
+  tls-san:
+    - "{{ k3s_api_endpoint }}"
+  write-kubeconfig-mode: "0600"
+# Applied to every node. Pi OS enables zram swap; with cgroup v2 the kubelet
+# keeps pods out of swap (NoSwap), so just don't refuse to start.
+k3s_common_args:
+  kubelet-arg:
+    - fail-swap-on=false

@@ -1,0 +1,28 @@
+- name: Wait for cloud-init to finish first boot
+  ansible.builtin.command: cloud-init status --wait
+  changed_when: false
+  failed_when: false
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name: [curl, nfs-common, open-iscsi, rpi-eeprom, vim, htop]
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Enable memory cgroup for k3s in cmdline.txt
+  ansible.builtin.lineinfile:
+    path: /boot/firmware/cmdline.txt
+    regexp: '^(?!.*cgroup_memory=1)(.*\S)\s*$'
+    line: '\1 cgroup_memory=1 cgroup_enable=memory'
+    backrefs: true
+  notify: Reboot
+
+- name: Keep journald in RAM to spare the SD card
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/10-volatile.conf
+    content: |
+      [Journal]
+      Storage=volatile
+      RuntimeMaxUse=64M
+    mode: "0644"
+  notify: Restart journald

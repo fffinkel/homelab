@@ -25,4 +25,5 @@
 
     - name: Stage EEPROM update (applied on next reboot)
       ansible.builtin.command: rpi-eeprom-config --apply /tmp/bootconf.txt
+      changed_when: true
       notify: Reboot

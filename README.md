@@ -12,13 +12,15 @@ Everything here is public. The only secret, the k3s join token, lives in a gitig
 
 ## Prerequisites
 
-On your workstation (macOS):
+On your workstation (macOS), all tooling comes from the [flox](https://flox.dev) environment in `.flox/`.
+That covers ansible, ansible-lint, shellcheck, kubectl, pre-commit and gitleaks:
 
 ```sh
-brew install ansible ansible-lint shellcheck kubectl pre-commit
-pre-commit install
+flox activate                  # also sets KUBECONFIG=./kubeconfig and installs the pre-commit hook
 ssh-keygen -t ed25519          # if you don't already have a key
 ```
+
+Run every `make` target below from inside `flox activate`.
 
 On the UDM Pro:
 
@@ -43,7 +45,7 @@ make ping                         # all five reachable?
 make bootstrap                    # base OS, publish boot files to UDM, flip EEPROM to netboot, reboot
 make k3s                          # install k3s, writes ./kubeconfig
 
-export KUBECONFIG=$PWD/kubeconfig
+# KUBECONFIG is already set by flox activate
 kubectl get nodes -o wide
 ```
 

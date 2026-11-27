@@ -1,2 +1,4 @@
-- import_playbook: bootstrap.yml
-- import_playbook: k3s.yml
+- name: Bootstrap nodes
+  import_playbook: bootstrap.yml
+- name: Install k3s
+  import_playbook: k3s.yml

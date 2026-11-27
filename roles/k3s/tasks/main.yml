@@ -39,6 +39,7 @@
   environment:
     INSTALL_K3S_VERSION: "{{ k3s_version }}"
   register: k3s_install
+  changed_when: true
 
 - name: Restart k3s when config changes
   when: k3s_config.changed and k3s_install is skipped
@@ -58,11 +59,11 @@
     - name: Read kubeconfig
       ansible.builtin.slurp:
         src: /etc/rancher/k3s/k3s.yaml
-      register: kubeconfig_raw
+      register: k3s_kubeconfig_raw
 
     - name: Write ./kubeconfig (gitignored)
       ansible.builtin.copy:
-        content: "{{ kubeconfig_raw.content | b64decode | replace('127.0.0.1', k3s_api_endpoint) | replace(': default', ': homelab') }}"
+        content: "{{ k3s_kubeconfig_raw.content | b64decode | replace('127.0.0.1', k3s_api_endpoint) | replace(': default', ': homelab') }}"
         dest: "{{ playbook_dir }}/../kubeconfig"
         mode: "0600"
       delegate_to: localhost

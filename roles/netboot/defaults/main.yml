@@ -1,2 +1,2 @@
-netboot_serial: "{{ serial_cmd.stdout | trim | lower }}"
+netboot_serial: "{{ netboot_serial_cmd.stdout | trim | lower }}"
 netboot_tar_excludes: "{% for e in netboot_excludes %}--exclude='./{{ e }}' {% endfor %}"

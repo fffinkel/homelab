@@ -13,8 +13,10 @@
 
     - name: Report how the node booted
       ansible.builtin.shell: >-
+        set -o pipefail;
         vcgencmd bootloader_config | grep -E '^(BOOT_ORDER|TFTP_IP)=';
         echo "boot_mode=$(od -An -tu4 --endian=big /proc/device-tree/chosen/bootloader/boot-mode 2>/dev/null | tr -d ' ')"
+      args: { executable: /bin/bash }
       register: bootinfo
       changed_when: false
 

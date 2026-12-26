@@ -27,7 +27,11 @@ else
     */releases/tag/*) ;;
     *) echo "No release found for $REPO (is the repo still private?)"; exit 1 ;;
   esac
-  [ "$tag" != "$(cat "$dir/last-release" 2>/dev/null)" ] || exit 0
+  if [ "$tag" = "$(cat "$dir/last-release" 2>/dev/null)" ]; then
+    echo "Already up to date ($tag)."
+    exit 0
+  fi
+  echo "Downloading $tag, about 500 MB."
   tar="$new/pi-image.tar"
   curl -fsSL --retry 3 -o "$tar" "https://github.com/$REPO/releases/download/$tag/pi-image.tar"
 fi

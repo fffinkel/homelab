@@ -41,9 +41,10 @@ let
       udevadm settle
       part=$(lsblk -lnpo NAME,TYPE "$disk" | awk '$2 == "part" { print $1; exit }')
       mkfs.ext4 -qF -L cluster-state "$part"
+      udevadm settle # it re-reads the disk after each change, which can make mount fail
 
       mnt=$(mktemp -d)
-      mount "$part" "$mnt"
+      mount -t ext4 "$part" "$mnt"
       mkdir -p "$mnt"/ssh ${lib.concatMapStringsSep " " (d: ''"$mnt"/${d}'') (lib.attrNames state)}
       (umask 077; echo "$token" > "$mnt/k3s-token")
       umount "$mnt"

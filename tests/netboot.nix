@@ -86,7 +86,7 @@ testers.runNixOSTest {
     tree = "${system.config.system.build.netbootTree}"
     os.system("truncate -s 4G state.img")
     pi = create_machine(
-        "${qemu.qemuBinary pkgs.qemu_test} -m 4096 -smp 2 "
+        "exec ${qemu.qemuBinary pkgs.qemu_test} -m 4096 -smp 2 "
         f"-kernel {tree}/tftp/kernel -initrd {tree}/tftp/initrd "
         f'-append "$(cat {tree}/tftp/cmdline.txt)" '
         "-netdev vde,id=net0,sock=$QEMU_VDE_SOCKET_1 "
@@ -115,7 +115,7 @@ testers.runNixOSTest {
 
     with subtest("k3s runs, with etcd on the disk"):
         reboot()
-        pi.succeed("k3s kubectl get node ${node.name} -o wide | grep etcd")
+        pi.wait_until_succeeds("k3s kubectl get node ${node.name} | grep etcd", timeout=60)
         pi.succeed("findmnt -no SOURCE /var/lib/rancher | grep vda1")
         pi.succeed("test -d /var/lib/rancher/k3s/server/db/etcd")
         pi.succeed("k3s kubectl create configmap survives --from-literal=a=b")

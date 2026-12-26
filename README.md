@@ -36,7 +36,7 @@ the UDM Pro turned on in its console settings.
   Without one, nobody can log in to the Pi.
 - `nodes[0].mac`: the Pi's Ethernet MAC address. UniFi shows it once the Pi has been
   on your network, and `ip link show eth0` shows it on Raspberry Pi OS.
-- `network`: check that VLAN 20 and `10.20.0.0/24` are not already in use at home.
+- `network`: check that VLAN 20 and `192.168.20.0/24` are not already in use at home.
 
 Merge that to `main` and wait for the release to appear.
 
@@ -66,7 +66,7 @@ ssh root@192.168.1.1 mkdir -p /data/pi-netboot
 scp udm/install.sh udm/sync.sh udm-server root@192.168.1.1:/data/pi-netboot/
 scp pi-image.tar root@192.168.1.1:/data/
 ssh root@192.168.1.1
-bash /data/pi-netboot/install.sh fffinkel/homelab 10.20.0.1 8069
+bash /data/pi-netboot/install.sh fffinkel/homelab 192.168.20.1 8069
 bash /data/pi-netboot/sync.sh /data/pi-image.tar && rm /data/pi-image.tar
 ```
 
@@ -86,7 +86,7 @@ sudo -E rpi-eeprom-config --edit    # set BOOT_ORDER=0xf2
 ```
 
 `0xf2` means "network only, and keep retrying", so the Pi never starts from its disk.
-If the Pi never contacts the UDM Pro, also add `TFTP_IP=10.20.0.1` there.
+If the Pi never contacts the UDM Pro, also add `TFTP_IP=192.168.20.1` there.
 
 To undo this, flash the bootloader recovery image from Raspberry Pi Imager to a card.
 
@@ -95,7 +95,7 @@ To undo this, flash the bootloader recovery image from Raspberry Pi Imager to a 
 Put in the microSD card, power on, and wait a minute or two.
 
 ```sh
-ssh admin@10.20.0.11
+ssh admin@192.168.20.11
 lsblk
 sudo prepare-disk /dev/mmcblk0    # ERASES the card. NVMe drives are /dev/nvme0n1
 sudo reboot
@@ -104,7 +104,7 @@ sudo reboot
 After the reboot:
 
 ```sh
-ssh admin@10.20.0.11 sudo k3s kubectl get nodes
+ssh admin@192.168.20.11 sudo k3s kubectl get nodes
 ```
 
 ## Everyday use
@@ -122,7 +122,7 @@ cd /data/pi-netboot && ls -t images && ln -sfn images/ID current
 Give `prepare-disk` the first node's token so that it joins the cluster:
 
 ```sh
-ssh admin@10.20.0.11 sudo cat /state/k3s-token
+ssh admin@192.168.20.11 sudo cat /state/k3s-token
 sudo prepare-disk /dev/mmcblk0 TOKEN
 ```
 

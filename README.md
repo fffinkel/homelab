@@ -46,7 +46,7 @@ Create an API key in UniFi Network's settings, then:
 
 ```sh
 cd terraform
-export UNIFI_API=https://192.168.1.1   # your UDM Pro
+export UNIFI_API=https://192.168.2.1   # your UDM Pro
 export UNIFI_API_KEY=...
 export UNIFI_INSECURE=true             # it uses a self-signed certificate
 terraform init
@@ -62,10 +62,10 @@ to `pi-cluster`.
 
 ```sh
 gh release download --pattern udm-server --pattern pi-image.tar
-ssh root@192.168.1.1 mkdir -p /data/pi-netboot
-scp udm/install.sh udm/sync.sh udm-server root@192.168.1.1:/data/pi-netboot/
-scp pi-image.tar root@192.168.1.1:/data/
-ssh root@192.168.1.1
+ssh root@192.168.2.1 mkdir -p /data/pi-netboot
+scp udm/install.sh udm/sync.sh udm-server root@192.168.2.1:/data/pi-netboot/
+scp pi-image.tar root@192.168.2.1:/data/
+ssh root@192.168.2.1
 bash /data/pi-netboot/install.sh fffinkel/homelab 192.168.20.1 8069
 bash /data/pi-netboot/sync.sh /data/pi-image.tar && rm /data/pi-image.tar
 ```

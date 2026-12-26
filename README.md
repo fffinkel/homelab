@@ -27,8 +27,8 @@ There are no secrets in this repo or in the image. The k3s token exists only on 
 
 ## Set up the first Pi
 
-You need a computer with a **wired** connection, `terraform`, `gh`, and SSH access to
-the UDM Pro turned on in its console settings.
+You need a computer with `terraform`. A wired connection is safest, because changing
+networks can briefly interrupt Wi-Fi.
 
 ### 1. Fill in `cluster.json`
 
@@ -60,15 +60,20 @@ to `pi-cluster`.
 
 ### 3. Install the boot server on the UDM Pro
 
+Turn on SSH in the UDM Pro's console settings, `ssh root@192.168.2.1`, then:
+
 ```sh
-gh release download --pattern udm-server --pattern pi-image.tar
-ssh root@192.168.2.1 mkdir -p /data/pi-netboot
-scp udm/install.sh udm/sync.sh udm-server root@192.168.2.1:/data/pi-netboot/
-scp pi-image.tar root@192.168.2.1:/data/
-ssh root@192.168.2.1
-bash /data/pi-netboot/install.sh fffinkel/homelab 192.168.20.1 8069
-bash /data/pi-netboot/sync.sh /data/pi-image.tar && rm /data/pi-image.tar
+df -h /data    # needs about 3 GB free
+mkdir -p /data/pi-netboot && cd /data/pi-netboot
+curl -fLO https://github.com/fffinkel/homelab/releases/latest/download/udm-server
+curl -fLO https://raw.githubusercontent.com/fffinkel/homelab/main/udm/install.sh
+curl -fLO https://raw.githubusercontent.com/fffinkel/homelab/main/udm/sync.sh
+bash install.sh fffinkel/homelab 192.168.20.1 8069
+bash sync.sh
 ```
+
+If it says another sync is running, the automatic one got there first. Check with
+`systemctl status pi-netboot` and `ls current/tftp`.
 
 It listens only on the Pi network's address, and downloads each new release by itself
 from then on. That needs this repo to be public.

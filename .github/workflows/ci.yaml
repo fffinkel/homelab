@@ -1,0 +1,64 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
+      - run: nix build -L .#checks.x86_64-linux.netboot
+      - run: shellcheck udm/*.sh
+
+  terraform:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+      - run: terraform fmt -check
+        working-directory: terraform
+      - run: terraform init -backend=false && terraform validate
+        working-directory: terraform
+
+  image:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - run: |
+          nix build -L .#image && cp -L result/pi-image.tar .
+          nix build -L .#udm-server && cp -L result/bin/server udm-server
+          ls -lh pi-image.tar udm-server
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image
+          path: |
+            pi-image.tar
+            udm-server
+          retention-days: 7
+
+  # Merging to main publishes the image. The UDM Pro picks it up within 10 minutes.
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [test, terraform, image]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: image
+      - run: gh release create "image-$GITHUB_RUN_NUMBER" pi-image.tar udm-server --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --notes "Built from $GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}

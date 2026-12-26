@@ -37,6 +37,21 @@ in
     "broadcom"
   ];
 
+  # Without a battery, a Pi's clock starts years off and k3s would make bad
+  # certificates. Wait for the time, but not forever, in case the internet is down.
+  systemd.additionalUpstreamSystemUnits = [ "systemd-time-wait-sync.service" ];
+  systemd.services.systemd-time-wait-sync = {
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig.TimeoutStartSec = "2min";
+  };
+  systemd.services.k3s = {
+    wants = [ "time-sync.target" ];
+    after = [
+      "time-sync.target"
+      "systemd-time-wait-sync.service"
+    ];
+  };
+
   netboot.extraTftpCommands = ''
     gzip -9n < $out/tftp/kernel > $out/tftp/kernel.gz
     rm $out/tftp/kernel

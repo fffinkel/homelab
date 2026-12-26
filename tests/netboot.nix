@@ -125,5 +125,8 @@ testers.runNixOSTest {
         reboot()
         pi.succeed("k3s kubectl get configmap survives")
         t.assertEqual(pi.succeed("cat /state/ssh/ssh_host_ed25519_key.pub"), host_key)
+
+    # The driver does not stop machines made with create_machine, and would wait for this one.
+    pi.shutdown()
   '';
 }

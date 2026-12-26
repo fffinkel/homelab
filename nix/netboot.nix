@@ -24,7 +24,9 @@ in
 
   config = {
     # Upstream packs the store into the initrd. Download it instead.
-    fileSystems."/nix/.ro-store".device = lib.mkForce "/run/store.squashfs";
+    fileSystems."/nix/.ro-store" = lib.mkImageMediaOverride {
+      device = lib.mkForce "/run/store.squashfs";
+    };
 
     boot.initrd.systemd = {
       network.enable = true;

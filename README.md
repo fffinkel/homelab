@@ -47,7 +47,7 @@ The UniFi API key is read from 1Password, using its [command-line tool](https://
 ```sh
 cd terraform
 export UNIFI_API=https://192.168.2.1   # your UDM Pro
-export UNIFI_API_KEY="$(op read 'op://Private/UDM Pro Terraform API Key/credential')"
+export UNIFI_API_KEY="$(op read --account my.1password.com 'op://Private/UDM Pro Terraform API Key/credential')"
 export UNIFI_INSECURE=true             # it uses a self-signed certificate
 terraform init
 terraform plan    # should only add things: one network, and one client per Pi

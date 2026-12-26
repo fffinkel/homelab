@@ -21,6 +21,9 @@ resource "unifi_network" "pis" {
   vlan   = local.net.vlan
   subnet = "${local.net.gateway}/${local.net.prefix}"
 
+  # With "auto", UniFi throws away the boot settings below.
+  setting_preference = "manual"
+
   dhcp_server = {
     enabled     = true
     start       = local.net.dhcpStart

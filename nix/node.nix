@@ -70,6 +70,9 @@ in
     matchConfig.Type = "ether";
     matchConfig.Kind = "!*"; # leave k3s's virtual interfaces alone
     networkConfig.DHCP = "ipv4";
+    # Every boot makes a new machine id. Identify by MAC, or the DHCP server sees
+    # a stranger asking for an address that is already taken.
+    dhcpV4Config.ClientIdentifier = "mac";
   };
   networking.firewall = {
     allowedTCPPorts = [

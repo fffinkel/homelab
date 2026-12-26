@@ -30,6 +30,7 @@ let
 in
 testers.runNixOSTest {
   name = "netboot";
+  globalTimeout = 600;
 
   nodes.server =
     { ... }:

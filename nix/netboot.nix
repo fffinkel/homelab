@@ -33,6 +33,7 @@ in
       network.networks."10-ethernet" = {
         matchConfig.Type = "ether";
         networkConfig.DHCP = "ipv4";
+        dhcpV4Config.ClientIdentifier = "mac"; # must match node.nix
       };
       extraBin.curl = lib.getExe pkgs.curlMinimal;
 

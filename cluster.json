@@ -8,7 +8,7 @@
     "dhcpStop": "192.168.20.199",
     "bootPort": 8069
   },
-  "sshKeys": [],
+  "sshKeys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDgeYZXTlOLxG4zanIc/9V1G+clDdpSFWHzkawfgQgI7 homelab"],
   "nodes": [
     { "name": "pi1", "mac": "02:00:00:00:00:01", "ip": "192.168.20.11" }
   ]

@@ -1,4 +1,4 @@
-# pi-cluster
+# homelab
 
 Raspberry Pi 5s that load NixOS over the network, run it from RAM, and form a
 k3s cluster in which every node is a control-plane node.
@@ -66,12 +66,12 @@ ssh root@192.168.1.1 mkdir -p /data/pi-netboot
 scp udm/install.sh udm/sync.sh udm-server root@192.168.1.1:/data/pi-netboot/
 scp pi-image.tar root@192.168.1.1:/data/
 ssh root@192.168.1.1
-bash /data/pi-netboot/install.sh fffinkel/pi-cluster 10.20.0.1 8069
+bash /data/pi-netboot/install.sh fffinkel/homelab 10.20.0.1 8069
 bash /data/pi-netboot/sync.sh /data/pi-image.tar && rm /data/pi-image.tar
 ```
 
-It listens only on the Pi network's address. Automatic downloads start working once
-this repo is public. Until then, copy each new `pi-image.tar` over as above.
+It listens only on the Pi network's address, and downloads each new release by itself
+from then on. That needs this repo to be public.
 
 **After a UniFi firmware update**, run `bash /data/pi-netboot/install.sh` again. The
 update removes the services but keeps the files.

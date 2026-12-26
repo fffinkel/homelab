@@ -1,4 +1,4 @@
-module github.com/fffinkel/pi-cluster/udm/server
+module github.com/fffinkel/homelab/udm/server
 
 go 1.27.5
 

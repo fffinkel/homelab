@@ -90,7 +90,7 @@ testers.runNixOSTest {
         f'-append "$(cat {tree}/tftp/cmdline.txt)" '
         "-netdev vde,id=net0,sock=$QEMU_VDE_SOCKET_1 "
         "-device virtio-net-pci,netdev=net0,mac=${node.mac} "
-        "-drive file=$PWD/state.img,if=virtio,format=raw",
+        f"-drive file={os.getcwd()}/state.img,if=virtio,format=raw",
         name="pi",
     )
 

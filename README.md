@@ -3,3 +3,142 @@
 Raspberry Pi 5s that load NixOS over the network, run it from RAM, and form a
 k3s cluster in which every node is a control-plane node.
 
+```
+merge to main ─► GitHub Actions tests it, builds one image, publishes a release
+                 ─► UDM Pro downloads it (checks every 10 minutes)
+                    ─► each Pi runs it from its next reboot
+```
+
+| Path | What it is |
+| --- | --- |
+| `cluster.json` | The network, your SSH keys, and the list of Pis. Everything else reads it. |
+| `nix/` | The operating system: `netboot.nix` (boots into RAM), `pi5.nix` (hardware), `node.nix` (k3s and the disk) |
+| `udm/` | The boot file server for the UDM Pro, and the script that fetches new images |
+| `terraform/` | The Pis' network in UniFi |
+| `tests/` | Boots a virtual node from a virtual boot server and checks that k3s survives a reboot |
+
+## What is on a Pi's disk
+
+One partition labelled `cluster-state`, which holds etcd, the k3s certificates and
+token, the node's SSH host key, and pods' scratch files and logs. It also caches
+container images. The operating system is never on it.
+
+There are no secrets in this repo or in the image. The k3s token exists only on the disks.
+
+## Set up the first Pi
+
+You need a computer with a **wired** connection, `terraform`, `gh`, and SSH access to
+the UDM Pro turned on in its console settings.
+
+### 1. Fill in `cluster.json`
+
+- `sshKeys`: your public key, for example the contents of `~/.ssh/id_ed25519.pub`.
+  Without one, nobody can log in to the Pi.
+- `nodes[0].mac`: the Pi's Ethernet MAC address. UniFi shows it once the Pi has been
+  on your network, and `ip link show eth0` shows it on Raspberry Pi OS.
+- `network`: check that VLAN 20 and `10.20.0.0/24` are not already in use at home.
+
+Merge that to `main` and wait for the release to appear.
+
+### 2. Create the network
+
+Create an API key in UniFi Network's settings, then:
+
+```sh
+cd terraform
+export UNIFI_API=https://192.168.1.1   # your UDM Pro
+export UNIFI_API_KEY=...
+export UNIFI_INSECURE=true             # it uses a self-signed certificate
+terraform init
+terraform plan    # should only add things: one network, and one client per Pi
+terraform apply
+```
+
+The state file stays on your computer and is ignored by git. Commit
+`.terraform.lock.hcl`. Then, in UniFi, set the native network of the Pi's switch port
+to `pi-cluster`.
+
+### 3. Install the boot server on the UDM Pro
+
+```sh
+gh release download --pattern udm-server --pattern pi-image.tar
+ssh root@192.168.1.1 mkdir -p /data/pi-netboot
+scp udm/install.sh udm/sync.sh udm-server root@192.168.1.1:/data/pi-netboot/
+scp pi-image.tar root@192.168.1.1:/data/
+ssh root@192.168.1.1
+bash /data/pi-netboot/install.sh fffinkel/pi-cluster 10.20.0.1 8069
+bash /data/pi-netboot/sync.sh /data/pi-image.tar && rm /data/pi-image.tar
+```
+
+It listens only on the Pi network's address. Automatic downloads start working once
+this repo is public. Until then, copy each new `pi-image.tar` over as above.
+
+**After a UniFi firmware update**, run `bash /data/pi-netboot/install.sh` again. The
+update removes the services but keeps the files.
+
+### 4. Tell the Pi to boot from the network
+
+Once per Pi, from Raspberry Pi OS on any card:
+
+```sh
+sudo apt update && sudo apt full-upgrade -y && sudo rpi-eeprom-update -a && sudo reboot
+sudo -E rpi-eeprom-config --edit    # set BOOT_ORDER=0xf2
+```
+
+`0xf2` means "network only, and keep retrying", so the Pi never starts from its disk.
+If the Pi never contacts the UDM Pro, also add `TFTP_IP=10.20.0.1` there.
+
+To undo this, flash the bootloader recovery image from Raspberry Pi Imager to a card.
+
+### 5. Boot it and prepare the disk
+
+Put in the microSD card, power on, and wait a minute or two.
+
+```sh
+ssh admin@10.20.0.11
+lsblk
+sudo prepare-disk /dev/mmcblk0    # ERASES the card. NVMe drives are /dev/nvme0n1
+sudo reboot
+```
+
+After the reboot:
+
+```sh
+ssh admin@10.20.0.11 sudo k3s kubectl get nodes
+```
+
+## Everyday use
+
+**Change something:** open a pull request, let the tests pass, merge, then reboot the
+Pis one at a time. Wait for each to be `Ready` before the next.
+
+**Go back to the previous image:** on the UDM Pro, then reboot the Pi:
+
+```sh
+cd /data/pi-netboot && ls -t images && ln -sfn images/ID current
+```
+
+**Add a Pi:** add it to `nodes`, merge, run `terraform apply`, and repeat steps 4 and 5.
+Give `prepare-disk` the first node's token so that it joins the cluster:
+
+```sh
+ssh admin@10.20.0.11 sudo cat /state/k3s-token
+sudo prepare-disk /dev/mmcblk0 TOKEN
+```
+
+**Move to NVMe:** with three or more nodes, do one at a time: `kubectl delete node`,
+shut down, swap the drive, `prepare-disk` with the token, reboot. The first node in
+`cluster.json` always starts a *new* cluster on a blank disk, so before replacing its
+disk, move another node to the top of the list and boot everything on that image.
+
+**If it does not boot:** on the UDM Pro, `journalctl -fu pi-netboot` shows each file the
+Pi asks for. An HDMI screen shows the rest.
+
+## Limits
+
+- The Pi network is trusted. Anything on it can read the image, and something posing as
+  the boot server could replace it. Keep other devices off it.
+- Keep an odd number of nodes. Two are less reliable than one.
+- microSD is only for trying this out. etcd writes too much for it.
+- If the UDM Pro's boot server is down, running nodes carry on, but a node that reboots
+  waits for it.

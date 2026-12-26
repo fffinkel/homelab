@@ -10,6 +10,6 @@
   },
   "sshKeys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDgeYZXTlOLxG4zanIc/9V1G+clDdpSFWHzkawfgQgI7 homelab"],
   "nodes": [
-    { "name": "pi1", "mac": "02:00:00:00:00:01", "ip": "192.168.20.11" }
+    { "name": "pi1", "mac": "2c:cf:67:d6:41:94", "ip": "192.168.20.11" }
   ]
 }

@@ -156,7 +156,7 @@ testers.runNixOSTest {
         machine.shutdown()
         machine.start()
         machine.wait_for_unit("k3s.service")
-        seen_from.wait_until_succeeds(f"k3s kubectl wait --for=condition=Ready node/{name} --timeout=5s")
+        seen_from.wait_until_succeeds(f"k3s kubectl wait --for=condition=Ready node/{name} --timeout=5s", timeout=180)
 
     with subtest("The first node gets a blank disk and rejoins the same cluster"):
         join(second, "${second.name}", pi)
@@ -170,12 +170,16 @@ testers.runNixOSTest {
         pi.succeed("k3s kubectl get node ${second.name}")
 
     with subtest("The cluster comes back after a power cut"):
+        # An empty key is what a power cut soon after a start can leave behind.
+        pi.succeed("truncate -s 0 /var/lib/rancher/k3s/agent/serving-kubelet.key")
+        for machine in [pi, second]:
+            machine.succeed("sync")
         pi.crash()
         second.crash()
         pi.start()
         second.start()
         for name in ["${node.name}", "${second.name}"]:
-            pi.wait_until_succeeds(f"k3s kubectl wait --for=condition=Ready node/{name} --timeout=5s")
+            pi.wait_until_succeeds(f"k3s kubectl wait --for=condition=Ready node/{name} --timeout=5s", timeout=180)
         pi.succeed("k3s kubectl get configmap survives")
 
     with subtest("A worker joins, without etcd or the control plane"):

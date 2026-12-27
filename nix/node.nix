@@ -68,6 +68,11 @@ let
   };
 
   start-k3s = pkgs.writeShellScript "start-k3s" ''
+    # A power cut can leave new files empty, and k3s waits forever on an empty key.
+    # It recreates missing ones.
+    find /var/lib/rancher/k3s/agent /var/lib/rancher/k3s/server/tls \
+      -maxdepth 1 -type f -size 0 \( -name '*.key' -o -name '*.crt' \) -print -delete 2>/dev/null
+
     if [ -e /state/new-cluster ]; then
       set -- --cluster-init
     else
@@ -206,6 +211,7 @@ in
     after = [ "node-identity.service" ];
     # Whether a node is a server or a worker is only known once it has booted.
     serviceConfig.ExecStart = lib.mkForce start-k3s;
+    serviceConfig.SyslogIdentifier = "k3s";
     # Without the disk, k3s must not start: it would create a new cluster in RAM.
     unitConfig.RequiresMountsFor = [ "/state" ] ++ lib.attrValues state;
   };

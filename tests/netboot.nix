@@ -139,6 +139,8 @@ testers.runNixOSTest {
         pi.wait_until_succeeds("k3s kubectl get node ${node.name} | grep etcd", timeout=60)
         pi.succeed("findmnt -no SOURCE /var/lib/rancher | grep vda1")
         pi.succeed("test -d /var/lib/rancher/k3s/server/db/etcd")
+        # Argo CD can't install here (no internet), but k3s must have picked it up.
+        pi.wait_until_succeeds("k3s kubectl -n kube-system get helmchart argo-cd", timeout=60)
         pi.succeed("k3s kubectl create configmap survives --from-literal=a=b")
         host_key = pi.succeed("cat /state/ssh/ssh_host_ed25519_key.pub")
 
@@ -186,6 +188,7 @@ testers.runNixOSTest {
         join(worker, "${worker.name}", pi)
         pi.fail("k3s kubectl get node ${worker.name} --no-headers | grep -E 'etcd|control-plane'")
         worker.fail("test -e /var/lib/rancher/k3s/server/db")
+        worker.fail("test -e /var/lib/rancher/k3s/server/manifests/argocd.yaml")
 
     # The driver does not stop machines made with create_machine, and would wait for these.
     worker.shutdown()

@@ -83,6 +83,11 @@ let
         ${lib.getExe pkgs.curlMinimal} -ks --max-time 3 "$2/ping" | grep -q pong && break
       done
     fi
+    # Linked here, not by services.k3s.manifests, because the disk is only mounted now.
+    if [ "$K3S_ARGS" != agent ]; then
+      mkdir -p /var/lib/rancher/k3s/server/manifests
+      ln -sfn ${./argocd.yaml} /var/lib/rancher/k3s/server/manifests/argocd.yaml
+    fi
     exec ${lib.getExe config.services.k3s.package} $K3S_ARGS --token-file /state/k3s-token "$@"
   '';
 in

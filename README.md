@@ -12,7 +12,8 @@ merge to main ─► GitHub Actions tests it, builds one image, publishes a rele
 | Path | What it is |
 | --- | --- |
 | `cluster.json` | The network, your SSH keys, and the list of Pis. Everything else reads it. |
-| `nix/` | The operating system: `netboot.nix` (boots into RAM), `pi5.nix` (hardware), `node.nix` (k3s and the disk) |
+| `nix/` | The operating system: `netboot.nix` (boots into RAM), `pi5.nix` (hardware), `node.nix` (k3s and the disk), `argocd.yaml` (installs Argo CD) |
+| `k8s/` | Apps. Argo CD applies whatever is here, with no new image or reboot |
 | `udm/` | The boot file server for the UDM Pro, and the script that fetches new images |
 | `terraform/` | The Pis' network in UniFi |
 | `tests/` | Boots a virtual node from a virtual boot server and checks that k3s survives a reboot |
@@ -121,6 +122,21 @@ ssh admin@192.168.20.11 sudo k3s kubectl get nodes
 
 **Change something:** open a pull request, let the tests pass, merge, then reboot the
 Pis one at a time. Wait for each to be `Ready` before the next.
+
+**Change an app:** edit or add an Argo CD `Application` in `k8s/` and merge. Argo CD
+applies it within about 3 minutes, and undoes changes made by hand. Deleting a file
+deletes the app. CI skips changes that only touch `k8s/`. To see the Argo CD UI:
+
+```sh
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
+kubectl -n argocd port-forward svc/argo-cd-argocd-server 8080:443   # https://localhost:8080, user admin
+```
+
+Argo CD itself is installed by k3s from `nix/argocd.yaml`, so changing its version needs
+a new image and a reboot.
+
+**See metrics:** `kubectl -n monitoring port-forward svc/victoria-metrics-victoria-metrics-single-server 8428`,
+then open http://localhost:8428/vmui.
 
 **Go back to the previous image:** on the UDM Pro, then reboot the Pi:
 

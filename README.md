@@ -89,11 +89,13 @@ Once per Pi, from Raspberry Pi OS on any card:
 
 ```sh
 sudo apt update && sudo apt full-upgrade -y && sudo rpi-eeprom-update -a && sudo reboot
-sudo -E rpi-eeprom-config --edit    # set BOOT_ORDER=0xf2
+cat /sys/class/net/eth0/address    # the MAC address for cluster.json
+{ sudo rpi-eeprom-config | grep -v '^BOOT_ORDER'; printf '[all]\nBOOT_ORDER=0xf2\n'; } > boot.conf
+sudo rpi-eeprom-config --apply boot.conf
+sudo reboot
 ```
 
 `0xf2` means "network only, and keep retrying", so the Pi never starts from its disk.
-If the Pi never contacts the UDM Pro, also add `TFTP_IP=192.168.20.1` there.
 
 To undo this, flash the bootloader recovery image from Raspberry Pi Imager to a card.
 
@@ -139,7 +141,13 @@ shut down, swap the drive, `prepare-disk` with the token, reboot. The first node
 disk, move another node to the top of the list and boot everything on that image.
 
 **If it does not boot:** on the UDM Pro, `journalctl -fu pi-netboot` shows each file the
-Pi asks for. An HDMI screen shows the rest.
+Pi asks for, and an HDMI screen shows the kernel's messages.
+
+- No requests: find the Pi with `ip neigh | grep -i ITS_MAC`. If it is on `br0`, or has an
+  address outside the Pi network, its switch port is not set to `pi-cluster`.
+- Many timeouts: look for a network loop.
+- `store.squashfs` is never requested: Linux failed to start, or has no network.
+- It boots, but is called `nixos` and k3s does not run: its MAC address is not in `cluster.json`.
 
 ## Limits
 

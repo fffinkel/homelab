@@ -10,10 +10,21 @@
 }:
 let
   node = builtins.head cluster.nodes;
+  worker = {
+    name = "test-worker";
+    mac = "52:54:00:12:34:56";
+    ip = "${lib.concatStringsSep "." (lib.take 3 (lib.splitString "." node.ip))}.250";
+    worker = true;
+  };
   net = cluster.network;
 
   system = nixpkgs.lib.nixosSystem {
-    specialArgs = { inherit cluster; };
+    specialArgs.cluster = cluster // {
+      nodes = [
+        node
+        worker
+      ];
+    };
     modules = [
       ../nix/netboot.nix
       ../nix/node.nix
@@ -30,7 +41,7 @@ let
 in
 testers.runNixOSTest {
   name = "netboot";
-  globalTimeout = 600;
+  globalTimeout = 900;
 
   nodes.server =
     { ... }:
@@ -44,12 +55,16 @@ testers.runNixOSTest {
         matchConfig.Name = "eth1";
         address = [ "${net.gateway}/${toString net.prefix}" ];
         networkConfig.DHCPServer = true;
-        dhcpServerStaticLeases = [
-          {
-            MACAddress = node.mac;
-            Address = node.ip;
-          }
-        ];
+        dhcpServerStaticLeases =
+          map
+            (n: {
+              MACAddress = n.mac;
+              Address = n.ip;
+            })
+            [
+              node
+              worker
+            ];
       };
       system.extraDependencies = [ image ];
     };
@@ -84,16 +99,21 @@ testers.runNixOSTest {
 
     # Stands in for the Pi's firmware, which QEMU does not have.
     tree = "${system.config.system.build.netbootTree}"
-    os.system("truncate -s 4G state.img")
-    pi = create_machine(
-        "exec ${qemu.qemuBinary pkgs.qemu_test} -m 4096 -smp 2 "
-        f"-kernel {tree}/tftp/kernel -initrd {tree}/tftp/initrd "
-        f'-append "$(cat {tree}/tftp/cmdline.txt)" '
-        "-netdev vde,id=net0,sock=$QEMU_VDE_SOCKET_1 "
-        "-device virtio-net-pci,netdev=net0,mac=${node.mac} "
-        f"-drive file={os.getcwd()}/state.img,if=virtio,format=raw",
-        name="pi",
-    )
+
+    def netboot_machine(name, mac):
+        os.system(f"truncate -s 4G {name}.img")
+        return create_machine(
+            "exec ${qemu.qemuBinary pkgs.qemu_test} -m 4096 -smp 2 "
+            f"-kernel {tree}/tftp/kernel -initrd {tree}/tftp/initrd "
+            f'-append "$(cat {tree}/tftp/cmdline.txt)" '
+            "-netdev vde,id=net0,sock=$QEMU_VDE_SOCKET_1 "
+            f"-device virtio-net-pci,netdev=net0,mac={mac} "
+            f"-drive file={os.getcwd()}/{name}.img,if=virtio,format=raw",
+            name=name,
+        )
+
+    pi = netboot_machine("pi", "${node.mac}")
+    worker = netboot_machine("worker", "${worker.mac}")
 
     with subtest("A node with a blank disk boots, but does not start k3s"):
         pi.start()
@@ -126,7 +146,20 @@ testers.runNixOSTest {
         pi.succeed("k3s kubectl get configmap survives")
         t.assertEqual(pi.succeed("cat /state/ssh/ssh_host_ed25519_key.pub"), host_key)
 
-    # The driver does not stop machines made with create_machine, and would wait for this one.
+    with subtest("A worker joins, without etcd or the control plane"):
+        token = pi.succeed("cat /state/k3s-token").strip()
+        worker.start()
+        worker.wait_for_unit("multi-user.target")
+        worker.succeed(f"echo /dev/vda | prepare-disk /dev/vda {token}")
+        worker.shutdown()
+        worker.start()
+        worker.wait_for_unit("k3s.service")
+        pi.wait_until_succeeds("k3s kubectl wait --for=condition=Ready node/${worker.name} --timeout=5s")
+        pi.fail("k3s kubectl get node ${worker.name} --no-headers | grep -E 'etcd|control-plane'")
+        worker.fail("test -e /var/lib/rancher/k3s/server/db")
+
+    # The driver does not stop machines made with create_machine, and would wait for these.
+    worker.shutdown()
     pi.shutdown()
   '';
 }

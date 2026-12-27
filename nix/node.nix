@@ -9,6 +9,14 @@
 }:
 let
   first = builtins.head cluster.nodes;
+  isWorker = n: n.worker or false;
+  k3sArgs =
+    n:
+    if isWorker n then
+      "agent"
+    else
+      "server "
+      + lib.concatMapStringsSep " " (s: "--tls-san=${s.ip}") (lib.filter (s: !isWorker s) cluster.nodes);
   # Disk directory -> where it is mounted.
   state = {
     rancher = "/var/lib/rancher"; # etcd, certificates, container images (a cache)
@@ -56,6 +64,12 @@ in
   imports = [ (modulesPath + "/profiles/minimal.nix") ];
 
   system.stateVersion = "27.05";
+  assertions = [
+    {
+      assertion = !isWorker first;
+      message = "The first node in cluster.json starts the cluster, so it can't be a worker.";
+    }
+  ];
   warnings = lib.optional (
     cluster.sshKeys == [ ]
   ) "cluster.json has no sshKeys, so nobody can log in.";
@@ -150,7 +164,7 @@ in
       for mac in $(cat /sys/class/net/*/address); do
         case "$mac" in
           ${lib.concatMapStrings (n: ''
-            ${lib.toLower n.mac}) name=${n.name} ip=${n.ip} ;;
+            ${lib.toLower n.mac}) name=${n.name} args="${k3sArgs n}" ;;
           '') cluster.nodes}
         esac
       done
@@ -162,6 +176,7 @@ in
       hostname "$name"
       {
         echo "K3S_NODE_NAME=$name"
+        echo "K3S_ARGS=$args"
         # The first node starts the cluster and the others join it. k3s ignores
         # both settings once the node has its etcd data.
         if [ "$name" = ${first.name} ]; then
@@ -175,14 +190,13 @@ in
 
   services.k3s = {
     enable = true;
-    role = "server";
-    tokenFile = "/state/k3s-token";
     environmentFile = "/run/node.env";
-    extraFlags = map (n: "--tls-san=${n.ip}") cluster.nodes;
   };
   systemd.services.k3s = {
     requires = [ "node-identity.service" ];
     after = [ "node-identity.service" ];
+    # Whether a node is a server or a worker is only known once it has booted.
+    serviceConfig.ExecStart = lib.mkForce "${lib.getExe config.services.k3s.package} $K3S_ARGS --token-file /state/k3s-token";
     # Without the disk, k3s must not start: it would create a new cluster in RAM.
     unitConfig.RequiresMountsFor = [ "/state" ] ++ lib.attrValues state;
   };

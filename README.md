@@ -135,6 +135,10 @@ ssh admin@192.168.20.11 sudo cat /state/k3s-token
 sudo prepare-disk /dev/mmcblk0 TOKEN
 ```
 
+For a worker, which runs apps but no etcd or control plane, add `"worker": true` to its
+entry. Give it the same token. A node keeps its role for life: to change it, run
+`kubectl delete node` and `prepare-disk` again.
+
 **Move to NVMe:** with three or more nodes, do one at a time: `kubectl delete node`,
 shut down, swap the drive, `prepare-disk` with the token, reboot. The first node in
 `cluster.json` always starts a *new* cluster on a blank disk, so before replacing its
@@ -153,7 +157,7 @@ Pi asks for, and an HDMI screen shows the kernel's messages.
 
 - The Pi network is trusted. Anything on it can read the image, and something posing as
   the boot server could replace it. Keep other devices off it.
-- Keep an odd number of nodes. Two are less reliable than one.
+- Keep an odd number of control plane nodes. Two are less reliable than one.
 - microSD is only for trying this out. etcd writes too much for it.
 - If the UDM Pro's boot server is down, running nodes carry on, but a node that reboots
   waits for it.

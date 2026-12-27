@@ -56,9 +56,9 @@ terraform apply
 ```
 
 The state file stays on your computer and is ignored by git. Commit
-`.terraform.lock.hcl`. Then, in UniFi, set the native network of the Pi's switch port
-to `pi-cluster`. Plug only the Pi into that port. A second cable from a switch that is
-already connected makes a loop, which slows down your whole network.
+`.terraform.lock.hcl`. UniFi now puts each Pi on `pi-cluster` by its MAC address,
+whichever port it is plugged into. Give each Pi one cable. A switch that is connected
+twice makes a loop, which slows down your whole network.
 
 ### 3. Install the boot server on the UDM Pro
 
@@ -148,7 +148,7 @@ disk, move another node to the top of the list and boot everything on that image
 Pi asks for, and an HDMI screen shows the kernel's messages.
 
 - No requests: find the Pi with `ip neigh | grep -i ITS_MAC`. If it is on `br0`, or has an
-  address outside the Pi network, its switch port is not set to `pi-cluster`.
+  address outside the Pi network, run `terraform apply`, then restart the Pi.
 - Many timeouts: look for a network loop.
 - `store.squashfs` is never requested: Linux failed to start, or has no network.
 - It boots, but is called `nixos` and k3s does not run: its MAC address is not in `cluster.json`.

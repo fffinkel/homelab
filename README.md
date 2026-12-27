@@ -35,7 +35,8 @@ networks can briefly interrupt Wi-Fi.
 - `sshKeys`: your public key, for example the contents of `~/.ssh/id_ed25519.pub`.
   Without one, nobody can log in to the Pi.
 - `nodes[0].mac`: the Pi's Ethernet MAC address. UniFi shows it once the Pi has been
-  on your network, and `ip link show eth0` shows it on Raspberry Pi OS.
+  on your network, and `ip link show eth0` shows it on Raspberry Pi OS. Label each Pi
+  with its address: one that is not in the list still boots, but does not start k3s.
 - `network`: check that VLAN 20 and `192.168.20.0/24` are not already in use at home.
 
 Merge that to `main` and wait for the release to appear.
@@ -56,7 +57,8 @@ terraform apply
 
 The state file stays on your computer and is ignored by git. Commit
 `.terraform.lock.hcl`. Then, in UniFi, set the native network of the Pi's switch port
-to `pi-cluster`.
+to `pi-cluster`. Plug only the Pi into that port. A second cable from a switch that is
+already connected makes a loop, which slows down your whole network.
 
 ### 3. Install the boot server on the UDM Pro
 

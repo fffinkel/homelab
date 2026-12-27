@@ -16,12 +16,30 @@ let
     enable_uart=1
     disable_overscan=1
   '';
+
+  # Newer boards have a revised chip ("D0"). The bootloader detects it and asks for
+  # this overlay by name. Without it, Linux drives the pins wrongly and may not boot.
+  d0Overlay = pkgs.writeText "bcm2712d0.dts" ''
+    /dts-v1/;
+    /plugin/;
+    &pinctrl {
+      compatible = "brcm,bcm2712d0-pinctrl";
+      reg = <0x7d504100 0x20>;
+    };
+    &pinctrl_aon {
+      compatible = "brcm,bcm2712d0-aon-pinctrl";
+      reg = <0x7d510700 0x1c>;
+    };
+    &gio_aon { brcm,gpio-bank-widths = <15 6>; };
+    &uart10 { interrupts = <0 120 4>; };
+  '';
 in
 {
   nixpkgs.hostPlatform = "aarch64-linux";
 
   # The standard kernel comes prebuilt. Raspberry Pi's own would be compiled for hours.
   boot.kernelPackages = pkgs.linuxPackages;
+  boot.consoleLogLevel = 7; # show the boot on a connected screen
   boot.kernelParams = [
     "console=ttyAMA10,115200"
     "console=tty1"
@@ -56,7 +74,9 @@ in
     gzip -9n < $out/tftp/kernel > $out/tftp/kernel.gz
     rm $out/tftp/kernel
     cp ${configTxt} $out/tftp/config.txt
-    # Two board revisions exist. The firmware asks for the one it needs.
+    # Some bootloader versions ask for the "-d" file on newer boards instead of the overlay.
     cp ${config.boot.kernelPackages.kernel}/dtbs/broadcom/bcm2712{,-d}-rpi-5-b.dtb $out/tftp/
+    mkdir $out/tftp/overlays
+    ${lib.getExe pkgs.buildPackages.dtc} -q -@ -I dts -O dtb -o $out/tftp/overlays/bcm2712d0.dtbo ${d0Overlay}
   '';
 }

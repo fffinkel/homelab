@@ -43,7 +43,6 @@ resource "unifi_client" "node" {
   name           = each.key
   mac            = lower(each.value.mac)
   fixed_ip       = each.value.ip
+  network_id     = unifi_network.pis.id # joins this network whichever port it is plugged into
   allow_existing = true
-
-  depends_on = [unifi_network.pis]
 }

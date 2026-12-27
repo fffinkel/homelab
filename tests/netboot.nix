@@ -198,7 +198,7 @@ testers.runNixOSTest {
         worker.wait_until_succeeds("grep 'The network is back' /state/watchdog.log", timeout=60)
 
     with subtest("If that does not help, it restarts"):
-        worker.succeed("ip rule add pref 1 prohibit")
+        worker.succeed(f"iptables -w -I INPUT -i {dev} -j DROP")
         worker.wait_for_shutdown() # QEMU stops at a restart
         worker.start()
         worker.wait_for_unit("k3s.service")

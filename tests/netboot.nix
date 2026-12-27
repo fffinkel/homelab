@@ -199,7 +199,8 @@ testers.runNixOSTest {
 
     with subtest("If that does not help, it restarts"):
         worker.succeed("ip rule add pref 1 prohibit")
-        worker.connected = False # the restart ends the driver's shell
+        worker.wait_for_shutdown() # QEMU stops at a restart
+        worker.start()
         worker.wait_for_unit("k3s.service")
         worker.succeed("grep 'Still no network. Restarting' /state/watchdog.log")
         pi.wait_until_succeeds("k3s kubectl wait --for=condition=Ready node/${worker.name} --timeout=5s", timeout=180)

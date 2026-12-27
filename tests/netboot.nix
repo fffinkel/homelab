@@ -10,20 +10,25 @@
 }:
 let
   node = builtins.head cluster.nodes;
-  worker = {
-    name = "test-worker";
-    mac = "52:54:00:12:34:56";
-    ip = "${lib.concatStringsSep "." (lib.take 3 (lib.splitString "." node.ip))}.250";
+  extra = name: number: {
+    inherit name;
+    mac = "52:54:00:12:34:${toString number}";
+    ip = "${lib.concatStringsSep "." (lib.take 3 (lib.splitString "." node.ip))}.2${toString number}";
+  };
+  second = extra "test-second" 51;
+  worker = extra "test-worker" 52 // {
     worker = true;
   };
+  nodes = [
+    node
+    second
+    worker
+  ];
   net = cluster.network;
 
   system = nixpkgs.lib.nixosSystem {
     specialArgs.cluster = cluster // {
-      nodes = [
-        node
-        worker
-      ];
+      inherit nodes;
     };
     modules = [
       ../nix/netboot.nix
@@ -55,16 +60,10 @@ testers.runNixOSTest {
         matchConfig.Name = "eth1";
         address = [ "${net.gateway}/${toString net.prefix}" ];
         networkConfig.DHCPServer = true;
-        dhcpServerStaticLeases =
-          map
-            (n: {
-              MACAddress = n.mac;
-              Address = n.ip;
-            })
-            [
-              node
-              worker
-            ];
+        dhcpServerStaticLeases = map (n: {
+          MACAddress = n.mac;
+          Address = n.ip;
+        }) nodes;
       };
       system.extraDependencies = [ image ];
     };
@@ -113,6 +112,7 @@ testers.runNixOSTest {
         )
 
     pi = netboot_machine("pi", "${node.mac}")
+    second = netboot_machine("second", "${second.mac}")
     worker = netboot_machine("worker", "${worker.mac}")
 
     with subtest("A node with a blank disk boots, but does not start k3s"):
@@ -124,8 +124,9 @@ testers.runNixOSTest {
         pi.fail("systemctl is-active k3s")
 
     with subtest("prepare-disk needs confirmation"):
-        pi.fail("echo no | prepare-disk /dev/vda")
-        pi.succeed("echo /dev/vda | prepare-disk /dev/vda")
+        pi.fail("echo no | prepare-disk /dev/vda --new-cluster")
+        pi.fail("echo /dev/vda | prepare-disk /dev/vda")
+        pi.succeed("echo /dev/vda | prepare-disk /dev/vda --new-cluster")
 
     def reboot():
         pi.shutdown()
@@ -146,20 +147,45 @@ testers.runNixOSTest {
         pi.succeed("k3s kubectl get configmap survives")
         t.assertEqual(pi.succeed("cat /state/ssh/ssh_host_ed25519_key.pub"), host_key)
 
+    token = pi.succeed("cat /state/k3s-token").strip()
+
+    def join(machine, name, seen_from):
+        machine.start()
+        machine.wait_for_unit("multi-user.target")
+        machine.succeed(f"echo /dev/vda | prepare-disk /dev/vda {token}")
+        machine.shutdown()
+        machine.start()
+        machine.wait_for_unit("k3s.service")
+        seen_from.wait_until_succeeds(f"k3s kubectl wait --for=condition=Ready node/{name} --timeout=5s")
+
+    with subtest("The first node gets a blank disk and rejoins the same cluster"):
+        join(second, "${second.name}", pi)
+        second.succeed("k3s kubectl delete node ${node.name}")
+        # With two nodes, etcd must have let go of the first before it is switched off.
+        second.wait_until_succeeds("journalctl -u k3s | grep -i 'removed member'", timeout=60)
+        pi.shutdown()
+        os.system("rm pi.img && truncate -s 4G pi.img")
+        join(pi, "${node.name}", second)
+        pi.succeed("k3s kubectl get configmap survives")
+        pi.succeed("k3s kubectl get node ${second.name}")
+
+    with subtest("The cluster comes back after a power cut"):
+        pi.crash()
+        second.crash()
+        pi.start()
+        second.start()
+        for name in ["${node.name}", "${second.name}"]:
+            pi.wait_until_succeeds(f"k3s kubectl wait --for=condition=Ready node/{name} --timeout=5s")
+        pi.succeed("k3s kubectl get configmap survives")
+
     with subtest("A worker joins, without etcd or the control plane"):
-        token = pi.succeed("cat /state/k3s-token").strip()
-        worker.start()
-        worker.wait_for_unit("multi-user.target")
-        worker.succeed(f"echo /dev/vda | prepare-disk /dev/vda {token}")
-        worker.shutdown()
-        worker.start()
-        worker.wait_for_unit("k3s.service")
-        pi.wait_until_succeeds("k3s kubectl wait --for=condition=Ready node/${worker.name} --timeout=5s")
+        join(worker, "${worker.name}", pi)
         pi.fail("k3s kubectl get node ${worker.name} --no-headers | grep -E 'etcd|control-plane'")
         worker.fail("test -e /var/lib/rancher/k3s/server/db")
 
     # The driver does not stop machines made with create_machine, and would wait for these.
     worker.shutdown()
+    second.shutdown()
     pi.shutdown()
   '';
 }

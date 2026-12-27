@@ -106,7 +106,8 @@ Put in the microSD card, power on, and wait a minute or two.
 ```sh
 ssh admin@192.168.20.11
 lsblk
-sudo prepare-disk /dev/mmcblk0    # ERASES the card. NVMe drives are /dev/nvme0n1
+# ERASES the card. NVMe drives are /dev/nvme0n1
+sudo prepare-disk /dev/mmcblk0 --new-cluster
 sudo reboot
 ```
 
@@ -128,10 +129,11 @@ cd /data/pi-netboot && ls -t images && ln -sfn images/ID current
 ```
 
 **Add a Pi:** add it to `nodes`, merge, run `terraform apply`, and repeat steps 4 and 5.
-Give `prepare-disk` the first node's token so that it joins the cluster:
+Give `prepare-disk` the cluster's token, from any control plane node, instead of
+`--new-cluster`:
 
 ```sh
-ssh admin@192.168.20.11 sudo cat /state/k3s-token
+ssh admin@192.168.20.11 sudo cat /state/k3s-token    # save it in a password manager
 sudo prepare-disk /dev/mmcblk0 TOKEN
 ```
 
@@ -139,10 +141,14 @@ For a worker, which runs apps but no etcd or control plane, add `"worker": true`
 entry. Give it the same token. A node keeps its role for life: to change it, run
 `kubectl delete node` and `prepare-disk` again.
 
-**Move to NVMe:** with three or more nodes, do one at a time: `kubectl delete node`,
-shut down, swap the drive, `prepare-disk` with the token, reboot. The first node in
-`cluster.json` always starts a *new* cluster on a blank disk, so before replacing its
-disk, move another node to the top of the list and boot everything on that image.
+**Replace a card, or move to NVMe:** do one Pi at a time, and only while the other
+control plane nodes are `Ready`. It is the same for every Pi:
+
+1. `kubectl delete node NAME`
+2. Shut the Pi down, swap the card or drive, and start it.
+3. On the Pi, `sudo prepare-disk DISK TOKEN`, then `sudo reboot`. Wait until it is `Ready`.
+
+Files that apps saved on the old disk are lost.
 
 **If it does not boot:** on the UDM Pro, `journalctl -fu pi-netboot` shows each file the
 Pi asks for, and an HDMI screen shows the kernel's messages.

@@ -8,15 +8,14 @@
   ...
 }:
 let
-  first = builtins.head cluster.nodes;
-  isWorker = n: n.worker or false;
+  servers = lib.filter (n: !(n.worker or false)) cluster.nodes;
   k3sArgs =
     n:
-    if isWorker n then
+    if n.worker or false then
       "agent"
     else
-      "server "
-      + lib.concatMapStringsSep " " (s: "--tls-san=${s.ip}") (lib.filter (s: !isWorker s) cluster.nodes);
+      "server " + lib.concatMapStringsSep " " (s: "--tls-san=${s.ip}") servers;
+  peers = n: lib.concatMapStringsSep " " (s: s.ip) (lib.filter (s: s.name != n.name) servers);
   # Disk directory -> where it is mounted.
   state = {
     rancher = "/var/lib/rancher"; # etcd, certificates, container images (a cache)
@@ -33,9 +32,16 @@ let
       util-linux
     ];
     text = ''
-      # Usage: prepare-disk /dev/mmcblk0 [k3s token]
-      disk=''${1:?usage: prepare-disk DISK [TOKEN]}
-      token=''${2:-$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')}
+      # Usage: prepare-disk DISK TOKEN           joins the cluster that has this token
+      #        prepare-disk DISK --new-cluster   starts a new, empty cluster
+      if [ $# -ne 2 ]; then echo "usage: prepare-disk DISK TOKEN|--new-cluster"; exit 1; fi
+      disk=$1
+      token=$2
+      if [ "$token" = --new-cluster ]; then
+        token=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+        new_cluster=1
+        if grep -q '^K3S_ARGS=agent' /run/node.env; then echo "A worker can't start a cluster."; exit 1; fi
+      fi
       [ "$(id -u)" = 0 ] || { echo "Run this with sudo."; exit 1; }
       [ "$(lsblk -dno TYPE "$disk")" = disk ] || { echo "$disk is not a whole disk."; exit 1; }
       if lsblk -no MOUNTPOINTS "$disk" | grep -q .; then echo "$disk is in use."; exit 1; fi
@@ -55,21 +61,30 @@ let
       mount -t ext4 "$part" "$mnt"
       mkdir -p "$mnt"/ssh ${lib.concatMapStringsSep " " (d: ''"$mnt"/${d}'') (lib.attrNames state)}
       (umask 077; echo "$token" > "$mnt/k3s-token")
+      if [ -n "''${new_cluster:-}" ]; then touch "$mnt/new-cluster"; fi
       umount "$mnt"
       echo "Done. Reboot to start k3s."
     '';
   };
+
+  start-k3s = pkgs.writeShellScript "start-k3s" ''
+    if [ -e /state/new-cluster ]; then
+      set -- --cluster-init
+    else
+      # Join through any control plane node that answers. k3s ignores this, and
+      # --cluster-init, once the node has its etcd data.
+      for ip in $K3S_PEERS; do
+        set -- --server "https://$ip:6443"
+        ${lib.getExe pkgs.curlMinimal} -ks --max-time 3 "$2/ping" | grep -q pong && break
+      done
+    fi
+    exec ${lib.getExe config.services.k3s.package} $K3S_ARGS --token-file /state/k3s-token "$@"
+  '';
 in
 {
   imports = [ (modulesPath + "/profiles/minimal.nix") ];
 
   system.stateVersion = "27.05";
-  assertions = [
-    {
-      assertion = !isWorker first;
-      message = "The first node in cluster.json starts the cluster, so it can't be a worker.";
-    }
-  ];
   warnings = lib.optional (
     cluster.sshKeys == [ ]
   ) "cluster.json has no sshKeys, so nobody can log in.";
@@ -164,7 +179,7 @@ in
       for mac in $(cat /sys/class/net/*/address); do
         case "$mac" in
           ${lib.concatMapStrings (n: ''
-            ${lib.toLower n.mac}) name=${n.name} args="${k3sArgs n}" ;;
+            ${lib.toLower n.mac}) name=${n.name} args="${k3sArgs n}" peers="${peers n}" ;;
           '') cluster.nodes}
         esac
       done
@@ -177,13 +192,7 @@ in
       {
         echo "K3S_NODE_NAME=$name"
         echo "K3S_ARGS=$args"
-        # The first node starts the cluster and the others join it. k3s ignores
-        # both settings once the node has its etcd data.
-        if [ "$name" = ${first.name} ]; then
-          echo "K3S_CLUSTER_INIT=true"
-        else
-          echo "K3S_URL=https://${first.ip}:6443"
-        fi
+        echo "K3S_PEERS=$peers"
       } > /run/node.env
     '';
   };
@@ -196,7 +205,7 @@ in
     requires = [ "node-identity.service" ];
     after = [ "node-identity.service" ];
     # Whether a node is a server or a worker is only known once it has booted.
-    serviceConfig.ExecStart = lib.mkForce "${lib.getExe config.services.k3s.package} $K3S_ARGS --token-file /state/k3s-token";
+    serviceConfig.ExecStart = lib.mkForce start-k3s;
     # Without the disk, k3s must not start: it would create a new cluster in RAM.
     unitConfig.RequiresMountsFor = [ "/state" ] ++ lib.attrValues state;
   };

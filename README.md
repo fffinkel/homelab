@@ -1,7 +1,7 @@
 # homelab
 
 Raspberry Pi 5s that load NixOS over the network, run it from RAM, and form a
-k3s cluster in which every node is a control-plane node.
+k3s cluster of control plane nodes and workers.
 
 ```
 merge to main ─► GitHub Actions tests it, builds one image, publishes a release

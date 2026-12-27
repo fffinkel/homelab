@@ -173,6 +173,8 @@ Pi asks for, and an HDMI screen shows the kernel's messages.
   address outside the Pi network, run `terraform apply`, then restart the Pi.
 - Many timeouts: look for a network loop.
 - `store.squashfs` is never requested: Linux failed to start, or has no network.
+- It worked, then dropped off the network: it resets its network port after about a minute,
+  and restarts after about ten. `/state/watchdog.log` on the Pi says when and why.
 - It boots, but is called `nixos` and k3s does not run: its MAC address is not in `cluster.json`.
 
 ## Limits

@@ -37,6 +37,7 @@ let
       (nixpkgs + "/nixos/modules/profiles/qemu-guest.nix")
       {
         nixpkgs.hostPlatform = "x86_64-linux";
+        systemd.services.network-watchdog.environment.REBOOT_AFTER = "9";
         netboot.squashfsCompression = "zstd -Xcompression-level 3";
       }
     ];
@@ -46,7 +47,7 @@ let
 in
 testers.runNixOSTest {
   name = "netboot";
-  globalTimeout = 900;
+  globalTimeout = 1100;
 
   nodes.server =
     { ... }:
@@ -189,6 +190,19 @@ testers.runNixOSTest {
         pi.fail("k3s kubectl get node ${worker.name} --no-headers | grep -E 'etcd|control-plane'")
         worker.fail("test -e /var/lib/rancher/k3s/server/db")
         worker.fail("test -e /var/lib/rancher/k3s/server/manifests/argocd.yaml")
+
+    with subtest("A node that loses the network resets its port"):
+        dev = worker.succeed("ls -d /sys/class/net/*/device").split("/")[4]
+        worker.succeed(f"ip addr flush dev {dev}")
+        worker.wait_until_succeeds(f"ip addr show {dev} | grep -F ${worker.ip}/", timeout=180)
+        worker.wait_until_succeeds("grep 'The network is back' /state/watchdog.log", timeout=60)
+
+    with subtest("If that does not help, it restarts"):
+        worker.succeed("ip rule add pref 1 prohibit")
+        worker.connected = False # the restart ends the driver's shell
+        worker.wait_for_unit("k3s.service")
+        worker.succeed("grep 'Still no network. Restarting' /state/watchdog.log")
+        pi.wait_until_succeeds("k3s kubectl wait --for=condition=Ready node/${worker.name} --timeout=5s", timeout=180)
 
     # The driver does not stop machines made with create_machine, and would wait for these.
     worker.shutdown()

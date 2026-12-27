@@ -92,7 +92,10 @@ let
   '';
 in
 {
-  imports = [ (modulesPath + "/profiles/minimal.nix") ];
+  imports = [
+    (modulesPath + "/profiles/minimal.nix")
+    ./watchdog.nix
+  ];
 
   system.stateVersion = "27.05";
   warnings = lib.optional (

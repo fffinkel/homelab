@@ -49,7 +49,7 @@ The UniFi API key is read from 1Password, using its [command-line tool](https://
 ```sh
 cd terraform
 export UNIFI_API=https://192.168.2.1   # your UDM Pro
-export UNIFI_API_KEY="$(op read --account my.1password.com 'op://Private/UDM Pro Terraform API Key/credential')"
+export UNIFI_API_KEY="$(op read --account my.1password.com 'op://Homelab/UDM Pro Terraform API Key/credential')"
 export UNIFI_INSECURE=true             # it uses a self-signed certificate
 export CLOUDFLARE_API_TOKEN="$(op read --account my.1password.com 'op://Homelab/Cloudflare/credential')"  # see step 8
 terraform init

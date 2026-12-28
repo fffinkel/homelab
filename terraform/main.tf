@@ -5,6 +5,10 @@ terraform {
       source  = "ubiquiti-community/unifi"
       version = "0.70.2" # exact: these releases can change how they treat your router
     }
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "~> 5.30"
+    }
   }
 }
 

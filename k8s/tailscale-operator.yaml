@@ -1,0 +1,63 @@
+# Gives apps their own HTTPS address on your tailnet: add an Ingress with
+# ingressClassName: tailscale. Its login comes from 1Password (see the README).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tailscale-operator
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://pkgs.tailscale.com/helmcharts
+    chart: tailscale-operator
+    targetRevision: 1.106.6
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: tailscale
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true # its resource types are too big for a normal apply
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: operator-oauth
+  namespace: tailscale
+  annotations:
+    # On a new cluster, this type exists only once external-secrets is installed.
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword
+  target:
+    name: operator-oauth
+  data:
+    - secretKey: client_id
+      remoteRef:
+        key: Tailscale operator/username # item/field in the homelab vault
+    - secretKey: client_secret
+      remoteRef:
+        key: Tailscale operator/credential
+---
+# https://argocd.YOUR-TAILNET.ts.net
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd
+  namespace: argocd
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: argo-cd-argocd-server
+      port:
+        number: 443
+  tls:
+    - hosts: [argocd]

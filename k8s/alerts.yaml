@@ -79,6 +79,7 @@ spec:
         config: |
           http-address :8080
           log-format json
+          template-path /etc/ntfy-alertmanager-templates/body.tmpl
 
           labels {
               order "severity"
@@ -102,6 +103,22 @@ spec:
     - secretKey: topic
       remoteRef:
         key: ntfy/credential # item/field in the Homelab vault
+---
+# The notification text. The title already says FIRING or RESOLVED. A resolved alert
+# keeps its last summary, such as "4 of 5 nodes are up", so don't show it then.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ntfy-alertmanager-templates
+  namespace: monitoring
+data:
+  body.tmpl: |-
+    {{- if eq .Status "resolved" -}}
+    All nodes are up again.
+    {{- else -}}
+    {{- range .Alerts }}{{ if eq .Status "firing" }}{{ .Annotations.summary }}
+    {{ end }}{{ end -}}
+    {{- end -}}
 ---
 # Turns Alertmanager's alerts into ntfy notifications.
 apiVersion: apps/v1
@@ -133,6 +150,9 @@ spec:
             - name: config
               mountPath: /etc/ntfy-alertmanager
               readOnly: true
+            - name: templates
+              mountPath: /etc/ntfy-alertmanager-templates
+              readOnly: true
           securityContext:
             runAsUser: 65534
             runAsGroup: 65534
@@ -148,6 +168,9 @@ spec:
         - name: config
           secret:
             secretName: ntfy-alertmanager
+        - name: templates
+          configMap:
+            name: ntfy-alertmanager-templates
 ---
 apiVersion: v1
 kind: Service

@@ -43,3 +43,10 @@ spec:
           automated:
             prune: true
             selfHeal: true
+          # On a new cluster, some apps use types that other apps have yet to install.
+          retry:
+            limit: 10
+            backoff:
+              duration: 30s
+              factor: 2
+              maxDuration: 5m

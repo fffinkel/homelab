@@ -1,10 +1,30 @@
 # Lets your tailnet reach the Pi network. Based on Tailscale's docs/k8s/subnet.yaml,
 # but in userspace mode, so it needs no special permissions on the node.
-# Needs a secret made by hand, once (see the README).
+# Its auth key comes from 1Password (see the README).
 apiVersion: v1
 kind: Namespace
 metadata:
   name: tailscale
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: tailscale-auth
+  namespace: tailscale
+  annotations:
+    # On a new cluster, this type exists only once external-secrets is installed.
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword
+  target:
+    name: tailscale-auth
+  data:
+    - secretKey: TS_AUTHKEY
+      remoteRef:
+        key: Tailscale/credential # item/field in the homelab vault
 ---
 apiVersion: v1
 kind: ServiceAccount

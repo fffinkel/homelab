@@ -118,10 +118,30 @@ After the reboot:
 ssh admin@192.168.20.11 sudo k3s kubectl get nodes
 ```
 
-### 6. Reach the Pi network from anywhere (optional)
+### 6. Give the cluster its secrets
+
+There are no secrets in this repo. `k8s/external-secrets.yaml` copies them from a 1Password
+vault named `homelab` into the cluster, and checks for changes every hour. Files in `k8s/`
+name the item and field they need.
+
+In 1Password, create the `homelab` vault. Then, under Developer > Service Accounts, create
+a service account that can only read that vault. Save its token in your `Private` vault as
+an API Credential named `homelab service account`, and give it to the cluster:
+
+```sh
+op read -n --account my.1password.com 'op://Private/homelab service account/credential' |
+  ssh admin@192.168.20.11 'sudo k3s kubectl create namespace external-secrets --dry-run=client -o yaml |
+    sudo k3s kubectl apply -f - &&
+    sudo k3s kubectl -n external-secrets create secret generic onepassword-token --from-file=token=/dev/stdin'
+```
+
+This is the only secret you make by hand. Check that it works with
+`kubectl get clustersecretstore onepassword`, which should say `Valid`.
+
+### 7. Reach the Pi network from anywhere (optional)
 
 `k8s/tailscale.yaml` runs a Tailscale subnet router, so your tailnet can reach
-`192.168.20.0/24`. It needs a key that is not in this repo.
+`192.168.20.0/24`.
 
 In the Tailscale admin console, add this to the access controls. It lets the router offer
 the Pi network without asking, and lets only admins use it. If your policy still has the
@@ -133,17 +153,10 @@ default rule that allows everything, the last part changes nothing until you rem
 "grants": [{ "src": ["autogroup:admin"], "dst": ["192.168.20.0/24"], "ip": ["*"] }]
 ```
 
-Then, under Settings > Keys, generate an auth key with the tag `tag:homelab`. Give it to
-the cluster, pasting it at the prompt so it stays out of your shell history:
-
-```sh
-ssh admin@192.168.20.11 'read -rsp "Auth key: " key && echo &&
-  sudo k3s kubectl create namespace tailscale --dry-run=client -o yaml | sudo k3s kubectl apply -f - &&
-  sudo k3s kubectl -n tailscale create secret generic tailscale-auth --from-literal=TS_AUTHKEY="$key" &&
-  sudo k3s kubectl -n tailscale rollout restart deployment/subnet-router 2>/dev/null; true'
-```
-
-The router appears in the admin console as `homelab`. It keeps its login in the
+Then, under Settings > Keys, generate an auth key with the tag `tag:homelab`. Save it in
+the `homelab` vault as an API Credential named `Tailscale`. Within an hour, or after
+`kubectl -n tailscale annotate externalsecret tailscale-auth force-sync=$(date +%s) --overwrite`,
+the router logs in and appears in the admin console as `homelab`. It keeps its login in the
 `tailscale-state` secret, so the key is only used once. Tagged devices never need to log
 in again.
 

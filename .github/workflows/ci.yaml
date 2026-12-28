@@ -1,11 +1,11 @@
 name: CI
 on:
-  # Argo CD applies k8s/ itself, so changes there need no new image.
+  # Argo CD applies k8s/ itself, and docs aren't in the image, so neither needs a new one.
   pull_request:
-    paths-ignore: ["k8s/**"]
+    paths-ignore: ["k8s/**", "**.md"]
   push:
     branches: [main]
-    paths-ignore: ["k8s/**"]
+    paths-ignore: ["k8s/**", "**.md"]
 
 permissions:
   contents: read

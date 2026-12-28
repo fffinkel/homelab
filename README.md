@@ -154,7 +154,7 @@ Pis one at a time. Wait for each to be `Ready` before the next.
 
 **Change an app:** edit or add an Argo CD `Application` in `k8s/` and merge. Argo CD
 applies it within about 3 minutes, and undoes changes made by hand. Deleting a file
-deletes the app. CI skips changes that only touch `k8s/`. To see the Argo CD UI:
+deletes the app. CI skips changes that only touch `k8s/` or Markdown files. To see the Argo CD UI:
 
 ```sh
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d

@@ -1,4 +1,5 @@
-# Checks the alert rules below against VictoriaMetrics.
+# Checks the alert rules below against VictoriaMetrics, and sends alerts to your phone
+# through ntfy. The ntfy topic comes from 1Password (see the README).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -30,10 +31,22 @@ spec:
                     - alert: NodeDown
                       expr: (count(up{job="kubernetes-nodes"} == 1) or vector(0)) < 5
                       for: 5m # longer than a normal restart
+                      labels:
+                        severity: critical
                       annotations:
                         summary: '{{ $value }} of 5 nodes are up. Not answering:{{ range query "up{job=\"kubernetes-nodes\"} == 0" }} {{ .Labels.instance }}{{ end }}'
         alertmanager:
           enabled: true
+          config:
+            route:
+              receiver: ntfy
+              group_by: ["alertname"]
+              repeat_interval: 24h
+            receivers:
+              - name: ntfy
+                webhook_configs:
+                  - url: http://ntfy-alertmanager:8080
+                    send_resolved: true # updates the notification when it is over
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
@@ -43,3 +56,104 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
+---
+# The bridge reads one config file, so this builds it with the topic from 1Password.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ntfy-alertmanager
+  namespace: monitoring
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword
+  target:
+    name: ntfy-alertmanager
+    template:
+      data:
+        config: |
+          http-address :8080
+          log-format json
+
+          labels {
+              order "severity"
+              severity "critical" {
+                  priority 5
+                  tags "rotating_light"
+              }
+          }
+
+          resolved {
+              update-notification true
+              priority 3
+              tags "white_check_mark"
+          }
+
+          ntfy {
+              server https://ntfy.sh
+              topic {{ .topic }}
+          }
+  data:
+    - secretKey: topic
+      remoteRef:
+        key: ntfy/credential # item/field in the Homelab vault
+---
+# Turns Alertmanager's alerts into ntfy notifications.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ntfy-alertmanager
+  namespace: monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ntfy-alertmanager
+  template:
+    metadata:
+      labels:
+        app: ntfy-alertmanager
+    spec:
+      containers:
+        - name: ntfy-alertmanager
+          image: xenrox/ntfy-alertmanager:1.0.2
+          args: ["--config", "/etc/ntfy-alertmanager/config"]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+          volumeMounts:
+            - name: config
+              mountPath: /etc/ntfy-alertmanager
+              readOnly: true
+          securityContext:
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+      volumes:
+        - name: config
+          secret:
+            secretName: ntfy-alertmanager
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ntfy-alertmanager
+  namespace: monitoring
+spec:
+  selector:
+    app: ntfy-alertmanager
+  ports:
+    - port: 8080

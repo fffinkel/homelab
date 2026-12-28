@@ -204,7 +204,13 @@ then open http://localhost:8428/vmui.
 
 **See alerts:** the rules are in `k8s/alerts.yaml`. To see which ones are firing:
 `kubectl -n monitoring port-forward svc/alerts-victoria-metrics-alert-server 8880`,
-then open http://localhost:8880. They are not sent anywhere yet.
+then open http://localhost:8880.
+
+Alerts go to your phone through [ntfy](https://ntfy.sh), which is free. Install its app
+and subscribe to a topic with a long random name on the default server, `ntfy.sh`. Anyone
+who knows the name can read it, so keep it out of this repo: save it in the `Homelab`
+vault as an API Credential named `ntfy`, with the name as the credential. You get a
+notification when a node has been gone for 5 minutes, and it changes when the node is back.
 
 **Go back to the previous image:** on the UDM Pro, then reboot the Pi:
 

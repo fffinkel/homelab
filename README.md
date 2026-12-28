@@ -121,10 +121,10 @@ ssh admin@192.168.20.11 sudo k3s kubectl get nodes
 ### 6. Give the cluster its secrets
 
 There are no secrets in this repo. `k8s/external-secrets.yaml` copies them from a 1Password
-vault named `homelab` into the cluster, and checks for changes every hour. Files in `k8s/`
+vault named `Homelab` into the cluster, and checks for changes every hour. Files in `k8s/`
 name the item and field they need.
 
-In 1Password, create the `homelab` vault. Then, under Developer > Service Accounts, create
+In 1Password, create the `Homelab` vault. Then, under Developer > Service Accounts, create
 a service account that can only read that vault. Save its token in your `Private` vault as
 an API Credential named `homelab service account`, and give it to the cluster:
 
@@ -154,7 +154,7 @@ default rule that allows everything, the last part changes nothing until you rem
 ```
 
 Then, under Settings > Keys, generate an auth key with the tag `tag:homelab`. Save it in
-the `homelab` vault as an API Credential named `Tailscale`. Within an hour, or after
+the `Homelab` vault as an API Credential named `Tailscale`. Within an hour, or after
 `kubectl -n tailscale annotate externalsecret tailscale-auth force-sync=$(date +%s) --overwrite`,
 the router logs in and appears in the admin console as `homelab`. It keeps its login in the
 `tailscale-state` secret, so the key is only used once. Tagged devices never need to log

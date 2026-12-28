@@ -24,7 +24,7 @@ spec:
   data:
     - secretKey: TS_AUTHKEY
       remoteRef:
-        key: Tailscale/credential # item/field in the homelab vault
+        key: Tailscale/credential # item/field in the Homelab vault
 ---
 apiVersion: v1
 kind: ServiceAccount

@@ -79,7 +79,6 @@ spec:
         config: |
           http-address :8080
           log-format json
-          template-path /etc/ntfy-alertmanager-templates/body.tmpl
 
           labels {
               order "severity"
@@ -98,6 +97,7 @@ spec:
           ntfy {
               server https://ntfy.sh
               topic {{ .topic }}
+              template-path /etc/ntfy-alertmanager-templates/body.tmpl
           }
   data:
     - secretKey: topic

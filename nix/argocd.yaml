@@ -1,4 +1,5 @@
-# Installed by k3s on control plane nodes. Argo CD then applies everything in k8s/.
+# Installed by k3s on control plane nodes, once. After that, Argo CD manages itself
+# from k8s/argocd.yaml. Keep the two in step. Never remove these: k3s would uninstall them.
 apiVersion: helm.cattle.io/v1
 kind: HelmChart
 metadata:
@@ -15,6 +16,17 @@ spec:
       enabled: false
     notifications:
       enabled: false
+    configs:
+      params:
+        server.insecure: true # Traefik handles HTTPS
+    server:
+      ingress:
+        enabled: true
+        ingressClassName: traefik
+        hostname: argo.mfinkel.net
+        tls: true
+        annotations:
+          cert-manager.io/cluster-issuer: letsencrypt
 ---
 # Retries until Argo CD's resource types exist.
 apiVersion: helm.cattle.io/v1

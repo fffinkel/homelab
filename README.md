@@ -12,7 +12,7 @@ merge to main ─► GitHub Actions tests it, builds one image, publishes a rele
 | Path | What it is |
 | --- | --- |
 | `cluster.json` | The network, your SSH keys, and the list of Pis. Everything else reads it. |
-| `nix/` | The operating system: `netboot.nix` (boots into RAM), `pi5.nix` (hardware), `node.nix` (k3s and the disk), `argocd.yaml` (installs Argo CD) |
+| `nix/` | The operating system: `netboot.nix` (boots into RAM), `pi5.nix` (hardware), `node.nix` (k3s and the disk), `argocd.yaml` (installs Argo CD on a new cluster) |
 | `k8s/` | Apps. Argo CD applies whatever is here, with no new image or reboot |
 | `udm/` | The boot file server for the UDM Pro, and the script that fetches new images |
 | `terraform/` | The Pis' network in UniFi |
@@ -51,8 +51,9 @@ cd terraform
 export UNIFI_API=https://192.168.2.1   # your UDM Pro
 export UNIFI_API_KEY="$(op read --account my.1password.com 'op://Private/UDM Pro Terraform API Key/credential')"
 export UNIFI_INSECURE=true             # it uses a self-signed certificate
+export CLOUDFLARE_API_TOKEN="$(op read --account my.1password.com 'op://Homelab/Cloudflare/credential')"  # see step 8
 terraform init
-terraform plan    # should only add things: one network, and one client per Pi
+terraform plan    # should only add things: one network, one client per Pi, and app names
 terraform apply
 ```
 
@@ -160,6 +161,17 @@ the router logs in and appears in the admin console as `homelab`. It keeps its l
 `tailscale-state` secret, so the key is only used once. Tagged devices never need to log
 in again.
 
+### 8. HTTPS names for apps
+
+Apps get names like `argo.mfinkel.net`. Terraform creates them in Cloudflare, pointing at
+the Pis, so they only work at home or over Tailscale. cert-manager gets their certificates
+from Let's Encrypt by proving you own the domain through a DNS record.
+
+Both use one Cloudflare API token. In the Cloudflare dashboard, under My Profile > API
+Tokens, create a token with the permissions Zone > DNS > Edit and Zone > Zone > Read, for
+the `mfinkel.net` zone only. Save it in the `Homelab` vault as an API Credential named
+`Cloudflare`, then run `terraform apply` as in step 2.
+
 ## Everyday use
 
 **Change something:** open a pull request, let the tests pass, merge, then reboot the
@@ -171,11 +183,16 @@ deletes the app. CI skips changes that only touch `k8s/` or Markdown files. To s
 
 ```sh
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
-kubectl -n argocd port-forward svc/argo-cd-argocd-server 8080:443   # https://localhost:8080, user admin
 ```
 
-Argo CD itself is installed by k3s from `nix/argocd.yaml`, so changing its version needs
-a new image and a reboot.
+Then open https://argo.mfinkel.net and log in as `admin`.
+
+Argo CD manages itself from `k8s/argocd.yaml`. k3s installs it first, from
+`nix/argocd.yaml`, on a new cluster. Keep the two in step.
+
+**Give an app a name:** add it to `apps` in `terraform/dns.tf` and run `terraform apply`.
+Then give the app an Ingress for `NAME.mfinkel.net` with the annotation
+`cert-manager.io/cluster-issuer: letsencrypt`, and it gets an HTTPS certificate.
 
 **See metrics:** `kubectl -n monitoring port-forward svc/victoria-metrics-victoria-metrics-single-server 8428`,
 then open http://localhost:8428/vmui.

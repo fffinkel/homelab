@@ -1,0 +1,71 @@
+# Argo CD manages itself and the root app from here. k3s installed both first, from
+# nix/argocd.yaml, which only matters on a new cluster. Keep the two in step.
+#
+# No finalizers and no pruning: a mistake here must not delete Argo CD.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argo-cd
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  project: default
+  source:
+    repoURL: https://argoproj.github.io/argo-helm
+    chart: argo-cd
+    targetRevision: 10.20.14
+    helm:
+      releaseName: argo-cd # the name k3s installed it under
+      valuesObject:
+        dex:
+          enabled: false
+        notifications:
+          enabled: false
+        configs:
+          params:
+            server.insecure: true # Traefik handles HTTPS
+        server:
+          ingress:
+            enabled: true
+            ingressClassName: traefik
+            hostname: argo.mfinkel.net
+            tls: true
+            annotations:
+              cert-manager.io/cluster-issuer: letsencrypt
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true # its resource types are too big for a normal apply
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/fffinkel/homelab.git
+    targetRevision: main
+    path: k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # On a new cluster, some apps use types that other apps have yet to install.
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m

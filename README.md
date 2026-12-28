@@ -180,6 +180,10 @@ a new image and a reboot.
 **See metrics:** `kubectl -n monitoring port-forward svc/victoria-metrics-victoria-metrics-single-server 8428`,
 then open http://localhost:8428/vmui.
 
+**See alerts:** the rules are in `k8s/alerts.yaml`. To see which ones are firing:
+`kubectl -n monitoring port-forward svc/alerts-victoria-metrics-alert-server 8880`,
+then open http://localhost:8880. They are not sent anywhere yet.
+
 **Go back to the previous image:** on the UDM Pro, then reboot the Pi:
 
 ```sh

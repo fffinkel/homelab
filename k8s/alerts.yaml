@@ -1,0 +1,45 @@
+# Checks the alert rules below against VictoriaMetrics.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: alerts
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://victoriametrics.github.io/helm-charts
+    chart: victoria-metrics-alert
+    targetRevision: 0.56.0
+    helm:
+      valuesObject:
+        server:
+          datasource:
+            url: http://victoria-metrics-victoria-metrics-single-server:8428
+          # Keeps an alert's state when vmalert restarts.
+          remoteWrite:
+            url: http://victoria-metrics-victoria-metrics-single-server:8428
+          remoteRead:
+            url: http://victoria-metrics-victoria-metrics-single-server:8428
+          config:
+            alerts:
+              groups:
+                - name: nodes
+                  rules:
+                    - alert: NodeDown
+                      expr: (count(up{job="kubernetes-nodes"} == 1) or vector(0)) < 5
+                      for: 5m # longer than a normal restart
+                      annotations:
+                        summary: '{{ $value }} of 5 nodes are up. Not answering:{{ range query "up{job=\"kubernetes-nodes\"} == 0" }} {{ .Labels.instance }}{{ end }}'
+        alertmanager:
+          enabled: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

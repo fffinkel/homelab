@@ -118,6 +118,35 @@ After the reboot:
 ssh admin@192.168.20.11 sudo k3s kubectl get nodes
 ```
 
+### 6. Reach the Pi network from anywhere (optional)
+
+`k8s/tailscale.yaml` runs a Tailscale subnet router, so your tailnet can reach
+`192.168.20.0/24`. It needs a key that is not in this repo.
+
+In the Tailscale admin console, add this to the access controls. It lets the router offer
+the Pi network without asking, and lets only admins use it. If your policy still has the
+default rule that allows everything, the last part changes nothing until you remove it.
+
+```json
+"tagOwners":     { "tag:homelab": ["autogroup:admin"] },
+"autoApprovers": { "routes": { "192.168.20.0/24": ["tag:homelab"] } },
+"grants": [{ "src": ["autogroup:admin"], "dst": ["192.168.20.0/24"], "ip": ["*"] }]
+```
+
+Then, under Settings > Keys, generate an auth key with the tag `tag:homelab`. Give it to
+the cluster, pasting it at the prompt so it stays out of your shell history:
+
+```sh
+ssh admin@192.168.20.11 'read -rsp "Auth key: " key && echo &&
+  sudo k3s kubectl create namespace tailscale --dry-run=client -o yaml | sudo k3s kubectl apply -f - &&
+  sudo k3s kubectl -n tailscale create secret generic tailscale-auth --from-literal=TS_AUTHKEY="$key" &&
+  sudo k3s kubectl -n tailscale rollout restart deployment/subnet-router 2>/dev/null; true'
+```
+
+The router appears in the admin console as `homelab`. It keeps its login in the
+`tailscale-state` secret, so the key is only used once. Tagged devices never need to log
+in again.
+
 ## Everyday use
 
 **Change something:** open a pull request, let the tests pass, merge, then reboot the
@@ -185,3 +214,5 @@ Pi asks for, and an HDMI screen shows the kernel's messages.
 - microSD is only for trying this out. etcd writes too much for it.
 - If the UDM Pro's boot server is down, running nodes carry on, but a node that reboots
   waits for it.
+- Tailscale runs in the cluster, so if the cluster is down you can only reach the Pis from
+  home.

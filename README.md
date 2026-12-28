@@ -160,25 +160,6 @@ the router logs in and appears in the admin console as `homelab`. It keeps its l
 `tailscale-state` secret, so the key is only used once. Tagged devices never need to log
 in again.
 
-`k8s/tailscale-operator.yaml` gives apps their own HTTPS address, such as
-`https://argocd.YOUR-TAILNET.ts.net`. It needs its own login:
-
-1. On the DNS page of the admin console, turn on MagicDNS and HTTPS certificates.
-2. Add this to the access controls, next to what is there:
-
-```json
-"tagOwners": { "tag:k8s-operator": [], "tag:k8s": ["tag:k8s-operator"] },
-"grants":    [{ "src": ["autogroup:admin"], "dst": ["tag:k8s"], "ip": ["tcp:443"] }]
-```
-
-3. Under Settings > Trust credentials, create an OAuth client with write access to
-   Services, Devices Core and Auth Keys, each with the tag `tag:k8s-operator`.
-4. Save it in the `homelab` vault as an API Credential named `Tailscale operator`, with the
-   client ID as the username and the client secret as the credential.
-
-To use it at once, run
-`kubectl -n tailscale annotate externalsecret operator-oauth force-sync=$(date +%s) --overwrite`.
-
 ## Everyday use
 
 **Change something:** open a pull request, let the tests pass, merge, then reboot the
@@ -192,8 +173,6 @@ deletes the app. CI skips changes that only touch `k8s/` or Markdown files. To s
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
 kubectl -n argocd port-forward svc/argo-cd-argocd-server 8080:443   # https://localhost:8080, user admin
 ```
-
-With Tailscale set up, use `https://argocd.YOUR-TAILNET.ts.net` instead of the last command.
 
 Argo CD itself is installed by k3s from `nix/argocd.yaml`, so changing its version needs
 a new image and a reboot.

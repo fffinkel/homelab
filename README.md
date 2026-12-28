@@ -179,13 +179,18 @@ Pis one at a time. Wait for each to be `Ready` before the next.
 
 **Change an app:** edit or add an Argo CD `Application` in `k8s/` and merge. Argo CD
 applies it within about 3 minutes, and undoes changes made by hand. Deleting a file
-deletes the app. CI skips changes that only touch `k8s/` or Markdown files. To see the Argo CD UI:
+deletes the app. CI skips changes that only touch `k8s/` or Markdown files.
+
+The Argo CD UI is at https://argo.mfinkel.net. Log in as `admin`, with the password in
+your `Private` vault in 1Password.
+
+On a new cluster, the first password is in a secret. Change it under User Info > Update
+Password, then delete the secret, as Argo CD recommends:
 
 ```sh
 kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
+kubectl -n argocd delete secret argocd-initial-admin-secret
 ```
-
-Then open https://argo.mfinkel.net and log in as `admin`.
 
 Argo CD manages itself from `k8s/argocd.yaml`. k3s installs it first, from
 `nix/argocd.yaml`, on a new cluster. Keep the two in step.

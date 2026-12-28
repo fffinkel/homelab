@@ -27,10 +27,11 @@ spec:
             alerts:
               groups:
                 - name: nodes
+                  interval: 15s # as often as VictoriaMetrics checks the nodes
                   rules:
                     - alert: NodeDown
                       expr: (count(up{job="kubernetes-nodes"} == 1) or vector(0)) < 5
-                      for: 5m # longer than a normal restart
+                      for: 30s # two missed checks, so one slow answer is not an alert
                       labels:
                         severity: critical
                       annotations:
@@ -41,6 +42,7 @@ spec:
             route:
               receiver: ntfy
               group_by: ["alertname"]
+              group_wait: 10s
               repeat_interval: 24h
             receivers:
               - name: ntfy

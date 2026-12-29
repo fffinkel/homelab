@@ -102,10 +102,15 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+            - name: tmp # SQLite needs somewhere to write temporary files
+              mountPath: /tmp
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
 ---
 apiVersion: v1
 kind: Service

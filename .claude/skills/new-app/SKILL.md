@@ -23,6 +23,11 @@ Get these from the user if they did not say:
   (helm is not installed; this runs it through Nix).
 - **Image only**: write plain manifests (Deployment, Service, and so on) in the same
   file, like `k8s/tailscale.yaml`. Pin the image to a version tag, never `latest`.
+- **Our own code**: its own public repo whose CI builds `ghcr.io/fffinkel/NAME:COMMIT`
+  on an ARM runner. Copy `fffinkel/bananamoney` (`.github/workflows/image.yaml`,
+  `Dockerfile`) and `k8s/bananamoney.yaml`. Deploy by setting the image tag to a commit
+  whose build passed. New GHCR images can start private: check that it pulls without
+  a login.
 
 Check that the image has a `linux/arm64` build. The Pis can run nothing else:
 
@@ -62,6 +67,10 @@ Update the README if the app changes how the user does something. Commit with a 
 imperative message. Ask before pushing to `main`, and `git pull --rebase` first:
 other sessions push too.
 
+A pod reads its secrets only when it starts. When you add a key to an app's secret,
+push that first and wait until the secret has the key, then push the new image.
+Otherwise the new pod can start without it.
+
 ## 6. Check it
 
 Local `kubectl` points at work clusters. Use the Pis:
@@ -71,6 +80,8 @@ ssh -i ~/.ssh/homelab -o IdentitiesOnly=yes admin@192.168.20.11 \
   sudo k3s kubectl -n argocd get application NAME
 ```
 
-Wait for `Synced` and `Healthy`, then check the pods in the app's namespace. If it has
+An app made of plain manifests has no Application of its own: check `root` instead.
+Quote the remote command when it has spaces or braces (`jsonpath`), or the Pi's shell
+splits it. Wait for `Synced` and `Healthy`, then check the pods in the app's namespace. If it has
 a web address, `curl -sI https://NAME.mfinkel.net` once the certificate is issued
 (`kubectl -n NAME get certificate`; it takes a minute or two). Report what you saw.

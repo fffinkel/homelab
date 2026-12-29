@@ -40,7 +40,7 @@ docker manifest inspect IMAGE:TAG | grep arm64   # or: nix run nixpkgs#crane -- 
 
 ## 3. Write `k8s/NAME.yaml`
 
-Copy `k8s/podinfo.yaml` for a chart. Keep its finalizer, `automated` prune and
+Copy `k8s/victoria-metrics.yaml` for a chart. Keep its finalizer, `automated` prune and
 selfHeal, and `CreateNamespace=true`. Namespace is the app's name. If a chart app
 also needs its own resources (a secret, say), put them in `k8s/NAME/` and make that a
 second entry under `sources:`, like `k8s/cert-manager.yaml`.

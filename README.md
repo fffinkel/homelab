@@ -227,7 +227,7 @@ Alerts go to your phone through [ntfy](https://ntfy.sh), which is free. Install 
 and subscribe to a topic with a long random name on the default server, `ntfy.sh`. Anyone
 who knows the name can read it, so keep it out of this repo: save it in the `Homelab`
 vault as an API Credential named `ntfy`, with the name as the credential. You get a
-notification within about a minute of a node going away, and it changes when the node is back.
+notification about 5 minutes after a node goes away, and it changes when the node is back.
 
 **Go back to the previous image:** on the UDM Pro, then reboot the Pi:
 

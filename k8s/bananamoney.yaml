@@ -64,7 +64,7 @@ spec:
       containers:
         - name: bananamoney
           # Deploy a new version by changing this tag to its commit.
-          image: ghcr.io/fffinkel/bananamoney:ddb10d54459654cb6c9c891ed0efe25b471bf2e1
+          image: ghcr.io/fffinkel/bananamoney:ec9584db2fc4cf037f66174b21bc1998215a79d3
           envFrom:
             - secretRef:
                 name: bananamoney

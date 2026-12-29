@@ -210,6 +210,12 @@ the `Enable Banking` item has an `application_id` field and the app's key attach
 `private_key.pem`. New transactions are announced on the `ntfy` topic, with counts only. To
 deploy a new version, set the image tag in `k8s/bananamoney/resources.yaml` to that commit.
 
+**Mailbox:** lets apps on the cluster read the homelab Gmail account, from [its
+own repo](https://github.com/fffinkel/mailbox), at `http://mailbox.mailbox` inside the
+cluster only. The `Mailbox` item in the `Homelab` vault holds `username`, `password` (a
+Gmail app password) and a key per app, such as `bananamoney_key`. The senders each app may
+read are in `k8s/mailbox/resources.yaml`.
+
 **See metrics:** `kubectl -n monitoring port-forward svc/victoria-metrics-victoria-metrics-single-server 8428`,
 then open http://localhost:8428/vmui.
 

@@ -1,0 +1,91 @@
+# Mailbox: https://github.com/fffinkel/mailbox
+# Reads the homelab Gmail account for other apps on the cluster, at
+# http://mailbox.mailbox. It has no Ingress: nothing outside the cluster can reach it.
+# The Gmail app password and each app's key come from 1Password (see the README).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mailbox
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: mailbox
+  namespace: mailbox
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword
+  target:
+    name: mailbox
+  data:
+    - secretKey: MAILBOX_USERNAME
+      remoteRef:
+        key: Mailbox/username # item/field in the Homelab vault
+    - secretKey: MAILBOX_PASSWORD # a Gmail app password
+      remoteRef:
+        key: Mailbox/password
+    - secretKey: MAILBOX_CLIENT_BANANAMONEY_KEY
+      remoteRef:
+        key: Mailbox/bananamoney_key
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mailbox
+  namespace: mailbox
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mailbox
+  template:
+    metadata:
+      labels:
+        app: mailbox
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+      containers:
+        - name: mailbox
+          # Deploy a new version by changing this tag to its commit.
+          image: ghcr.io/fffinkel/mailbox:22a6876535edeab0cefb7620ae9296d814a24776
+          env:
+            # The senders each app may read: parts of the From address.
+            - name: MAILBOX_CLIENT_BANANAMONEY_SENDERS
+              value: amazon,glovo
+          envFrom:
+            - secretRef:
+                name: mailbox
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+          resources:
+            requests:
+              memory: 16Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailbox
+  namespace: mailbox
+spec:
+  selector:
+    app: mailbox
+  ports:
+    - port: 80
+      targetPort: 8080

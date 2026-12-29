@@ -79,7 +79,7 @@ spec:
       containers:
         - name: bananamoney
           # Deploy a new version by changing this tag to its commit.
-          image: ghcr.io/fffinkel/bananamoney:eaaacc977c3d029019875da69ef1ccd23f1dd802
+          image: ghcr.io/fffinkel/bananamoney:50dd62553f9987f6670e734a42fdc15cd1142ac8
           env:
             - name: BANANAMONEY_URL # where banks send you back after giving consent
               value: https://bananamoney.mfinkel.net

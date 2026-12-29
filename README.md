@@ -200,6 +200,11 @@ Argo CD manages itself from `k8s/argocd.yaml`. k3s installs it first, from
 Then give the app an Ingress for `NAME.mfinkel.net` with the annotation
 `cert-manager.io/cluster-issuer: letsencrypt`, and it gets an HTTPS certificate.
 
+**BananaMoney:** our finance app, from [its own repo](https://github.com/fffinkel/bananamoney),
+at https://bananamoney.mfinkel.net. Its login password is a Password item named `BananaMoney`
+in the `Homelab` vault. To deploy a new version, set the image tag in `k8s/bananamoney.yaml`
+to that commit.
+
 **See metrics:** `kubectl -n monitoring port-forward svc/victoria-metrics-victoria-metrics-single-server 8428`,
 then open http://localhost:8428/vmui.
 

@@ -10,7 +10,7 @@ data "cloudflare_zone" "domain" {
 
 locals {
   # Traefik answers on every node, so each name points at all of them.
-  apps = ["argo"]
+  apps = ["argo", "bananamoney"]
   records = {
     for pair in setproduct(local.apps, local.cluster.nodes) :
     "${pair[0]}-${pair[1].name}" => { name = pair[0], ip = pair[1].ip }

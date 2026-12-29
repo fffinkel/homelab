@@ -5,6 +5,8 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: bananamoney
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 ---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
@@ -12,7 +14,7 @@ metadata:
   name: bananamoney
   namespace: bananamoney
   annotations:
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true,Prune=false
 spec:
   refreshInterval: 1h
   secretStoreRef:
@@ -33,6 +35,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: data
   namespace: bananamoney
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: local-path
@@ -45,6 +49,8 @@ kind: Deployment
 metadata:
   name: bananamoney
   namespace: bananamoney
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   replicas: 1
   strategy:
@@ -97,6 +103,8 @@ kind: Service
 metadata:
   name: bananamoney
   namespace: bananamoney
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   selector:
     app: bananamoney
@@ -111,6 +119,7 @@ metadata:
   namespace: bananamoney
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   ingressClassName: traefik
   rules:

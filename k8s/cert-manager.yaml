@@ -35,7 +35,7 @@ metadata:
   name: cloudflare
   namespace: cert-manager
   annotations:
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true,Prune=false
 spec:
   refreshInterval: 1h
   secretStoreRef:
@@ -53,7 +53,7 @@ kind: ClusterIssuer
 metadata:
   name: letsencrypt
   annotations:
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true,Prune=false
 spec:
   acme:
     server: https://acme-v02.api.letsencrypt.org/directory

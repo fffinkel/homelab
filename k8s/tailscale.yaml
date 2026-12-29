@@ -5,6 +5,8 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: tailscale
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 ---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
@@ -13,7 +15,7 @@ metadata:
   namespace: tailscale
   annotations:
     # On a new cluster, this type exists only once external-secrets is installed.
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true,Prune=false
 spec:
   refreshInterval: 1h
   secretStoreRef:
@@ -31,6 +33,8 @@ kind: ServiceAccount
 metadata:
   name: tailscale
   namespace: tailscale
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 ---
 # Tailscale keeps its login in the tailscale-state secret, so restarts don't need the key.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -38,6 +42,8 @@ kind: Role
 metadata:
   name: tailscale
   namespace: tailscale
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 rules:
   - apiGroups: [""]
     resources: ["secrets"]
@@ -55,6 +61,8 @@ kind: RoleBinding
 metadata:
   name: tailscale
   namespace: tailscale
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 subjects:
   - kind: ServiceAccount
     name: tailscale
@@ -68,6 +76,8 @@ kind: Deployment
 metadata:
   name: subnet-router
   namespace: tailscale
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   replicas: 1
   strategy:

@@ -66,7 +66,7 @@ metadata:
   name: ntfy-alertmanager
   namespace: monitoring
   annotations:
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true,Prune=false
 spec:
   refreshInterval: 1h
   secretStoreRef:
@@ -111,6 +111,8 @@ kind: ConfigMap
 metadata:
   name: ntfy-alertmanager-templates
   namespace: monitoring
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 data:
   body.tmpl: |-
     {{- if eq .Status "resolved" -}}
@@ -126,6 +128,8 @@ kind: Deployment
 metadata:
   name: ntfy-alertmanager
   namespace: monitoring
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   replicas: 1
   selector:
@@ -177,6 +181,8 @@ kind: Service
 metadata:
   name: ntfy-alertmanager
   namespace: monitoring
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   selector:
     app: ntfy-alertmanager

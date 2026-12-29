@@ -47,15 +47,13 @@ Merge that to `main` and wait for the release to appear.
 The UniFi API key is read from 1Password, using its [command-line tool](https://developer.1password.com/docs/cli/get-started/):
 
 ```sh
-cd terraform
-export UNIFI_API=https://192.168.2.1   # your UDM Pro
-export UNIFI_API_KEY="$(op read --account my.1password.com 'op://Homelab/UDM Pro Terraform API Key/credential')"
-export UNIFI_INSECURE=true             # it uses a self-signed certificate
-export CLOUDFLARE_API_TOKEN="$(op read --account my.1password.com 'op://Homelab/Cloudflare/credential')"  # see step 8
-terraform init
-terraform plan    # should only add things: one network, one client per Pi, and app names
-terraform apply
+terraform/run.sh plan    # should only add things: one network, one client per Pi, and app names
+terraform/run.sh         # apply
 ```
+
+It reads `UDM Pro Terraform API Key` and `Cloudflare` (see step 8) from the `Homelab`
+vault and expects the UDM Pro at `192.168.2.1`. Any other argument is passed to
+`terraform`.
 
 The state file stays on your computer and is ignored by git. Commit
 `.terraform.lock.hcl`. UniFi now puts each Pi on `pi-cluster` by its MAC address,
@@ -170,7 +168,7 @@ from Let's Encrypt by proving you own the domain through a DNS record.
 Both use one Cloudflare API token. In the Cloudflare dashboard, under My Profile > API
 Tokens, create a token with the permissions Zone > DNS > Edit and Zone > Zone > Read, for
 the `mfinkel.net` zone only. Save it in the `Homelab` vault as an API Credential named
-`Cloudflare`, then run `terraform apply` as in step 2.
+`Cloudflare`, then run `terraform/run.sh` as in step 2.
 
 ## Everyday use
 
@@ -196,7 +194,7 @@ kubectl -n argocd delete secret argocd-initial-admin-secret
 Argo CD manages itself from `k8s/argocd.yaml`. k3s installs it first, from
 `nix/argocd.yaml`, on a new cluster. Keep the two in step.
 
-**Give an app a name:** add it to `apps` in `terraform/dns.tf` and run `terraform apply`.
+**Give an app a name:** add it to `apps` in `terraform/dns.tf` and run `terraform/run.sh`.
 Then give the app an Ingress for `NAME.mfinkel.net` with the annotation
 `cert-manager.io/cluster-issuer: letsencrypt`, and it gets an HTTPS certificate.
 
@@ -224,7 +222,7 @@ notification within about a minute of a node going away, and it changes when the
 cd /data/pi-netboot && ls -t images && ln -sfn images/ID current
 ```
 
-**Add a Pi:** add it to `nodes`, merge, run `terraform apply`, and repeat steps 4 and 5.
+**Add a Pi:** add it to `nodes`, merge, run `terraform/run.sh`, and repeat steps 4 and 5.
 Give `prepare-disk` the cluster's token, from any control plane node, instead of
 `--new-cluster`:
 
@@ -250,7 +248,7 @@ Files that apps saved on the old disk are lost.
 Pi asks for, and an HDMI screen shows the kernel's messages.
 
 - No requests: find the Pi with `ip neigh | grep -i ITS_MAC`. If it is on `br0`, or has an
-  address outside the Pi network, run `terraform apply`, then restart the Pi.
+  address outside the Pi network, run `terraform/run.sh`, then restart the Pi.
 - Many timeouts: look for a network loop.
 - `store.squashfs` is never requested: Linux failed to start, or has no network.
 - It worked, then dropped off the network: it resets its network port after about a minute,

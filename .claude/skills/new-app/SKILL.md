@@ -54,8 +54,7 @@ Tell the user, and wait for them:
 - **Secret**: name the item to create in the `Homelab` 1Password vault (case
   matters), its type (API Credential), and the field. `remoteRef.key` is `ITEM/FIELD`.
 - **Web address**: add the name to `apps` in `terraform/dns.tf`. Ask before running
-  `terraform apply` in `terraform/`; it needs `CLOUDFLARE_API_TOKEN` and the UniFi
-  variables from README step 2. The name only works at home or over Tailscale.
+  `terraform/run.sh`, which reads the credentials from 1Password. The name only works at home or over Tailscale.
 
 ## 5. Ship
 

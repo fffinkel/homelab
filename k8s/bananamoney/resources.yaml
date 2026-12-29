@@ -30,6 +30,12 @@ spec:
     - secretKey: BANANAMONEY_SIMPLEFIN_URL # Capital One
       remoteRef:
         key: SimpleFIN/credential
+    - secretKey: BANANAMONEY_ENABLEBANKING_APP_ID # Santander
+      remoteRef:
+        key: Enable Banking/application_id
+    - secretKey: BANANAMONEY_ENABLEBANKING_KEY
+      remoteRef:
+        key: Enable Banking/private_key.pem # an attached file
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

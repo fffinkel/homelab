@@ -201,11 +201,14 @@ Argo CD manages itself from `k8s/argocd.yaml`. k3s installs it first, from
 Then give the app an Ingress for `NAME.mfinkel.net` with the annotation
 `cert-manager.io/cluster-issuer: letsencrypt`, and it gets an HTTPS certificate.
 
-**BananaMoney:** our finance app, from [its own repo](https://github.com/fffinkel/bananamoney),
-at https://bananamoney.mfinkel.net. Its login password is a Password item named `BananaMoney`
-in the `Homelab` vault. Capital One comes from [SimpleFIN](https://bridge.simplefin.org): its
-access URL is the `SimpleFIN` item, an API Credential. To deploy a new version, set the
-image tag in `k8s/bananamoney/resources.yaml` to that commit.
+**BananaMoney:** our finance app, from [its own
+repo](https://github.com/fffinkel/bananamoney), at https://bananamoney.mfinkel.net. Its
+login password is a Password item named `BananaMoney` in the `Homelab` vault. Capital One
+comes from [SimpleFIN](https://bridge.simplefin.org): its access URL is the `SimpleFIN`
+item, an API Credential. Santander comes from [Enable Banking](https://enablebanking.com):
+the `Enable Banking` item has an `application_id` field and the app's key attached as
+`private_key.pem`. To deploy a new version, set the image tag in
+`k8s/bananamoney/resources.yaml` to that commit.
 
 **See metrics:** `kubectl -n monitoring port-forward svc/victoria-metrics-victoria-metrics-single-server 8428`,
 then open http://localhost:8428/vmui.

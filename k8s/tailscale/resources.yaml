@@ -1,0 +1,123 @@
+# Lets your tailnet reach the Pi network. Based on Tailscale's docs/k8s/subnet.yaml,
+# but in userspace mode, so it needs no special permissions on the node.
+# Its auth key comes from 1Password (see the README).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tailscale
+  annotations:
+    # Never deleted by Argo CD: it would take the app's data with it.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: tailscale-auth
+  namespace: tailscale
+  annotations:
+    # On a new cluster, this type exists only once external-secrets is installed.
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword
+  target:
+    name: tailscale-auth
+  data:
+    - secretKey: TS_AUTHKEY
+      remoteRef:
+        key: Tailscale/credential # item/field in the Homelab vault
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tailscale
+  namespace: tailscale
+---
+# Tailscale keeps its login in the tailscale-state secret, so restarts don't need the key.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tailscale
+  namespace: tailscale
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"] # can't be limited to one name
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["tailscale-state"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["get", "create", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tailscale
+  namespace: tailscale
+subjects:
+  - kind: ServiceAccount
+    name: tailscale
+roleRef:
+  kind: Role
+  name: tailscale
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: subnet-router
+  namespace: tailscale
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # two copies must not share one login
+  selector:
+    matchLabels:
+      app: subnet-router
+  template:
+    metadata:
+      labels:
+        app: subnet-router
+    spec:
+      serviceAccountName: tailscale
+      containers:
+        - name: tailscale
+          image: ghcr.io/tailscale/tailscale:v1.106.6
+          env:
+            - name: TS_KUBE_SECRET
+              value: tailscale-state
+            - name: TS_USERSPACE
+              value: "true"
+            - name: TS_HOSTNAME
+              value: homelab
+            - name: TS_ROUTES
+              value: 192.168.20.0/24
+            - name: TS_AUTHKEY
+              valueFrom:
+                secretKeyRef:
+                  name: tailscale-auth
+                  key: TS_AUTHKEY
+                  optional: true # only needed for the first login
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              memory: 64Mi
+            limits:
+              memory: 256Mi

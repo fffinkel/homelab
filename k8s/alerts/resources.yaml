@@ -1,0 +1,123 @@
+# The bridge reads one config file, so this builds it with the topic from 1Password.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ntfy-alertmanager
+  namespace: monitoring
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword
+  target:
+    name: ntfy-alertmanager
+    template:
+      data:
+        config: |
+          http-address :8080
+          log-format json
+
+          labels {
+              order "severity"
+              severity "critical" {
+                  priority 5
+                  tags "rotating_light"
+              }
+          }
+
+          resolved {
+              update-notification true
+              priority 3
+              tags "white_check_mark"
+          }
+
+          ntfy {
+              server https://ntfy.sh
+              topic {{ .topic }}
+              template-path /etc/ntfy-alertmanager-templates/body.tmpl
+          }
+  data:
+    - secretKey: topic
+      remoteRef:
+        key: ntfy/credential # item/field in the Homelab vault
+---
+# The notification text. The title already says FIRING or RESOLVED. A resolved alert
+# keeps its last summary, such as "4 of 5 nodes are up", so don't show it then.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ntfy-alertmanager-templates
+  namespace: monitoring
+data:
+  body.tmpl: |-
+    {{- if eq .Status "resolved" -}}
+    All nodes are up again.
+    {{- else -}}
+    {{- range .Alerts }}{{ if eq .Status "firing" }}{{ .Annotations.summary }}
+    {{ end }}{{ end -}}
+    {{- end -}}
+---
+# Turns Alertmanager's alerts into ntfy notifications.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ntfy-alertmanager
+  namespace: monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ntfy-alertmanager
+  template:
+    metadata:
+      labels:
+        app: ntfy-alertmanager
+    spec:
+      containers:
+        - name: ntfy-alertmanager
+          image: xenrox/ntfy-alertmanager:1.0.2
+          args: ["--config", "/etc/ntfy-alertmanager/config"]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+          volumeMounts:
+            - name: config
+              mountPath: /etc/ntfy-alertmanager
+              readOnly: true
+            - name: templates
+              mountPath: /etc/ntfy-alertmanager-templates
+              readOnly: true
+          securityContext:
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+      volumes:
+        - name: config
+          secret:
+            secretName: ntfy-alertmanager
+        - name: templates
+          configMap:
+            name: ntfy-alertmanager-templates
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ntfy-alertmanager
+  namespace: monitoring
+spec:
+  selector:
+    app: ntfy-alertmanager
+  ports:
+    - port: 8080

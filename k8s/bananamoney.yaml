@@ -1,138 +1,21 @@
-# BananaMoney, our finance app: https://github.com/fffinkel/bananamoney
-# Its data is one SQLite file on one Pi's disk, so it runs one copy, on that Pi.
-# Its login password and bank credentials come from 1Password (see the README).
-apiVersion: v1
-kind: Namespace
+# BananaMoney, our finance app. Its resources are in k8s/bananamoney/.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
 metadata:
   name: bananamoney
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
----
-apiVersion: external-secrets.io/v1
-kind: ExternalSecret
-metadata:
-  name: bananamoney
-  namespace: bananamoney
-  annotations:
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true,Prune=false
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
 spec:
-  refreshInterval: 1h
-  secretStoreRef:
-    kind: ClusterSecretStore
-    name: onepassword
-  target:
-    name: bananamoney
-  data:
-    - secretKey: BANANAMONEY_PASSWORD
-      remoteRef:
-        key: BananaMoney/password # item/field in the Homelab vault
-    - secretKey: BANANAMONEY_SIMPLEFIN_URL # Capital One
-      remoteRef:
-        key: SimpleFIN/credential
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: data
-  namespace: bananamoney
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
-spec:
-  accessModes: [ReadWriteOnce]
-  storageClassName: local-path
-  resources:
-    requests:
-      storage: 1Gi
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: bananamoney
-  namespace: bananamoney
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
-spec:
-  replicas: 1
-  strategy:
-    type: Recreate # SQLite: never two copies at once
-  selector:
-    matchLabels:
-      app: bananamoney
-  template:
-    metadata:
-      labels:
-        app: bananamoney
-    spec:
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 65532
-        fsGroup: 65532
-      containers:
-        - name: bananamoney
-          # Deploy a new version by changing this tag to its commit.
-          image: ghcr.io/fffinkel/bananamoney:ec9584db2fc4cf037f66174b21bc1998215a79d3
-          envFrom:
-            - secretRef:
-                name: bananamoney
-          ports:
-            - containerPort: 8080
-          readinessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-          resources:
-            requests:
-              memory: 32Mi
-            limits:
-              memory: 128Mi
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: [ALL]
-          volumeMounts:
-            - name: data
-              mountPath: /data
-      volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: data
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: bananamoney
-  namespace: bananamoney
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
-spec:
-  selector:
-    app: bananamoney
-  ports:
-    - port: 80
-      targetPort: 8080
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: bananamoney
-  namespace: bananamoney
-  annotations:
-    cert-manager.io/cluster-issuer: letsencrypt
-    argocd.argoproj.io/sync-options: Prune=false
-spec:
-  ingressClassName: traefik
-  rules:
-    - host: bananamoney.mfinkel.net
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: bananamoney
-                port:
-                  number: 80
-  tls:
-    - hosts: [bananamoney.mfinkel.net]
-      secretName: bananamoney-tls
+  project: default
+  source:
+    repoURL: https://github.com/fffinkel/homelab.git
+    targetRevision: main
+    path: k8s/bananamoney
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: bananamoney
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

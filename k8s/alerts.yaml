@@ -9,46 +9,50 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
-  source:
-    repoURL: https://victoriametrics.github.io/helm-charts
-    chart: victoria-metrics-alert
-    targetRevision: 0.56.0
-    helm:
-      valuesObject:
-        server:
-          datasource:
-            url: http://victoria-metrics-victoria-metrics-single-server:8428
-          # Keeps an alert's state when vmalert restarts.
-          remoteWrite:
-            url: http://victoria-metrics-victoria-metrics-single-server:8428
-          remoteRead:
-            url: http://victoria-metrics-victoria-metrics-single-server:8428
-          config:
-            alerts:
-              groups:
-                - name: nodes
-                  interval: 15s # as often as VictoriaMetrics checks the nodes
-                  rules:
-                    - alert: NodeDown
-                      expr: (count(up{job="kubernetes-nodes"} == 1) or vector(0)) < 5
-                      for: 30s # two missed checks, so one slow answer is not an alert
-                      labels:
-                        severity: critical
-                      annotations:
-                        summary: '{{ $value }} of 5 nodes are up. Not answering:{{ range query "up{job=\"kubernetes-nodes\"} == 0" }} {{ .Labels.instance }}{{ end }}'
-        alertmanager:
-          enabled: true
-          config:
-            route:
-              receiver: ntfy
-              group_by: ["alertname"]
-              group_wait: 10s
-              repeat_interval: 24h
-            receivers:
-              - name: ntfy
-                webhook_configs:
-                  - url: http://ntfy-alertmanager:8080
-                    send_resolved: true # updates the notification when it is over
+  sources:
+    - repoURL: https://victoriametrics.github.io/helm-charts
+      chart: victoria-metrics-alert
+      targetRevision: 0.56.0
+      helm:
+        valuesObject:
+          server:
+            datasource:
+              url: http://victoria-metrics-victoria-metrics-single-server:8428
+            # Keeps an alert's state when vmalert restarts.
+            remoteWrite:
+              url: http://victoria-metrics-victoria-metrics-single-server:8428
+            remoteRead:
+              url: http://victoria-metrics-victoria-metrics-single-server:8428
+            config:
+              alerts:
+                groups:
+                  - name: nodes
+                    interval: 15s # as often as VictoriaMetrics checks the nodes
+                    rules:
+                      - alert: NodeDown
+                        expr: (count(up{job="kubernetes-nodes"} == 1) or vector(0)) < 5
+                        for: 30s # two missed checks, so one slow answer is not an alert
+                        labels:
+                          severity: critical
+                        annotations:
+                          summary: '{{ $value }} of 5 nodes are up. Not answering:{{ range query "up{job=\"kubernetes-nodes\"} == 0" }} {{ .Labels.instance }}{{ end }}'
+          alertmanager:
+            enabled: true
+            config:
+              route:
+                receiver: ntfy
+                group_by: ["alertname"]
+                group_wait: 10s
+                repeat_interval: 24h
+              receivers:
+                - name: ntfy
+                  webhook_configs:
+                    - url: http://ntfy-alertmanager:8080
+                      send_resolved: true # updates the notification when it is over
+    # The ntfy bridge, in k8s/alerts/.
+    - repoURL: https://github.com/fffinkel/homelab.git
+      targetRevision: main
+      path: k8s/alerts
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
@@ -58,133 +62,3 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
----
-# The bridge reads one config file, so this builds it with the topic from 1Password.
-apiVersion: external-secrets.io/v1
-kind: ExternalSecret
-metadata:
-  name: ntfy-alertmanager
-  namespace: monitoring
-  annotations:
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true,Prune=false
-spec:
-  refreshInterval: 1h
-  secretStoreRef:
-    kind: ClusterSecretStore
-    name: onepassword
-  target:
-    name: ntfy-alertmanager
-    template:
-      data:
-        config: |
-          http-address :8080
-          log-format json
-
-          labels {
-              order "severity"
-              severity "critical" {
-                  priority 5
-                  tags "rotating_light"
-              }
-          }
-
-          resolved {
-              update-notification true
-              priority 3
-              tags "white_check_mark"
-          }
-
-          ntfy {
-              server https://ntfy.sh
-              topic {{ .topic }}
-              template-path /etc/ntfy-alertmanager-templates/body.tmpl
-          }
-  data:
-    - secretKey: topic
-      remoteRef:
-        key: ntfy/credential # item/field in the Homelab vault
----
-# The notification text. The title already says FIRING or RESOLVED. A resolved alert
-# keeps its last summary, such as "4 of 5 nodes are up", so don't show it then.
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: ntfy-alertmanager-templates
-  namespace: monitoring
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
-data:
-  body.tmpl: |-
-    {{- if eq .Status "resolved" -}}
-    All nodes are up again.
-    {{- else -}}
-    {{- range .Alerts }}{{ if eq .Status "firing" }}{{ .Annotations.summary }}
-    {{ end }}{{ end -}}
-    {{- end -}}
----
-# Turns Alertmanager's alerts into ntfy notifications.
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: ntfy-alertmanager
-  namespace: monitoring
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: ntfy-alertmanager
-  template:
-    metadata:
-      labels:
-        app: ntfy-alertmanager
-    spec:
-      containers:
-        - name: ntfy-alertmanager
-          image: xenrox/ntfy-alertmanager:1.0.2
-          args: ["--config", "/etc/ntfy-alertmanager/config"]
-          ports:
-            - containerPort: 8080
-          readinessProbe:
-            httpGet:
-              path: /health
-              port: 8080
-          volumeMounts:
-            - name: config
-              mountPath: /etc/ntfy-alertmanager
-              readOnly: true
-            - name: templates
-              mountPath: /etc/ntfy-alertmanager-templates
-              readOnly: true
-          securityContext:
-            runAsUser: 65534
-            runAsGroup: 65534
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop: ["ALL"]
-          resources:
-            requests:
-              memory: 16Mi
-            limits:
-              memory: 64Mi
-      volumes:
-        - name: config
-          secret:
-            secretName: ntfy-alertmanager
-        - name: templates
-          configMap:
-            name: ntfy-alertmanager-templates
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: ntfy-alertmanager
-  namespace: monitoring
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
-spec:
-  selector:
-    app: ntfy-alertmanager
-  ports:
-    - port: 8080

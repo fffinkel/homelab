@@ -9,14 +9,18 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: default
-  source:
-    repoURL: https://charts.jetstack.io
-    chart: cert-manager
-    targetRevision: v1.22.0
-    helm:
-      valuesObject:
-        crds:
-          enabled: true
+  sources:
+    - repoURL: https://charts.jetstack.io
+      chart: cert-manager
+      targetRevision: v1.22.0
+      helm:
+        valuesObject:
+          crds:
+            enabled: true
+    # The Cloudflare token and the Let's Encrypt issuer, in k8s/cert-manager/.
+    - repoURL: https://github.com/fffinkel/homelab.git
+      targetRevision: main
+      path: k8s/cert-manager
   destination:
     server: https://kubernetes.default.svc
     namespace: cert-manager
@@ -27,41 +31,3 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
----
-# The Cloudflare token lets cert-manager prove you own mfinkel.net (see the README).
-apiVersion: external-secrets.io/v1
-kind: ExternalSecret
-metadata:
-  name: cloudflare
-  namespace: cert-manager
-  annotations:
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true,Prune=false
-spec:
-  refreshInterval: 1h
-  secretStoreRef:
-    kind: ClusterSecretStore
-    name: onepassword
-  target:
-    name: cloudflare
-  data:
-    - secretKey: token
-      remoteRef:
-        key: Cloudflare/credential # item/field in the Homelab vault
----
-apiVersion: cert-manager.io/v1
-kind: ClusterIssuer
-metadata:
-  name: letsencrypt
-  annotations:
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true,Prune=false
-spec:
-  acme:
-    server: https://acme-v02.api.letsencrypt.org/directory
-    privateKeySecretRef:
-      name: letsencrypt-account
-    solvers:
-      - dns01:
-          cloudflare:
-            apiTokenSecretRef:
-              name: cloudflare
-              key: token

@@ -13,7 +13,7 @@ merge to main ─► GitHub Actions tests it, builds one image, publishes a rele
 | --- | --- |
 | `cluster.json` | The network, your SSH keys, and the list of Pis. Everything else reads it. |
 | `nix/` | The operating system: `netboot.nix` (boots into RAM), `pi5.nix` (hardware), `node.nix` (k3s and the disk), `argocd.yaml` (installs Argo CD on a new cluster) |
-| `k8s/` | Apps. Argo CD applies whatever is here, with no new image or reboot |
+| `k8s/` | Apps: one Argo CD `Application` per file, and an app's own resources in `k8s/NAME/`. No new image or reboot |
 | `udm/` | The boot file server for the UDM Pro, and the script that fetches new images |
 | `terraform/` | The Pis' network in UniFi |
 | `tests/` | Boots a virtual node from a virtual boot server and checks that k3s survives a reboot |
@@ -139,7 +139,7 @@ This is the only secret you make by hand. Check that it works with
 
 ### 7. Reach the Pi network from anywhere (optional)
 
-`k8s/tailscale.yaml` runs a Tailscale subnet router, so your tailnet can reach
+`k8s/tailscale/` runs a Tailscale subnet router, so your tailnet can reach
 `192.168.20.0/24`.
 
 In the Tailscale admin console, add this to the access controls. It lets the router offer
@@ -177,7 +177,10 @@ Pis one at a time. Wait for each to be `Ready` before the next.
 
 **Change an app:** edit or add an Argo CD `Application` in `k8s/` and merge. Argo CD
 applies it within about 3 minutes, and undoes changes made by hand. Deleting a file
-deletes the app. CI skips changes that only touch `k8s/`, `.claude/` or Markdown files.
+deletes the app. `k8s/` holds only `Application`s, so each app has its own entry in the
+Argo CD UI. Anything that is not a Helm chart, such as an app's own Deployment or secrets,
+goes in `k8s/NAME/`, which the app reads as a source. Namespaces and disks that hold data
+are marked so Argo CD never deletes them. CI skips changes that only touch `k8s/`, `.claude/` or Markdown files.
 In Claude Code, `/new-app` walks through adding one.
 
 The Argo CD UI is at https://argo.mfinkel.net. Log in as `admin`, with the password in
@@ -202,7 +205,7 @@ Then give the app an Ingress for `NAME.mfinkel.net` with the annotation
 at https://bananamoney.mfinkel.net. Its login password is a Password item named `BananaMoney`
 in the `Homelab` vault. Capital One comes from [SimpleFIN](https://bridge.simplefin.org): its
 access URL is the `SimpleFIN` item, an API Credential. To deploy a new version, set the
-image tag in `k8s/bananamoney.yaml` to that commit.
+image tag in `k8s/bananamoney/resources.yaml` to that commit.
 
 **See metrics:** `kubectl -n monitoring port-forward svc/victoria-metrics-victoria-metrics-single-server 8428`,
 then open http://localhost:8428/vmui.

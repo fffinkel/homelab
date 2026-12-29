@@ -5,8 +5,10 @@ description: Add an app to the homelab k3s cluster through Argo CD. Use when the
 
 # Add an app to the cluster
 
-Argo CD applies every file in `k8s/` from `main` within about 3 minutes. An app is
-one file, `k8s/NAME.yaml`. Deleting the file deletes the app.
+Argo CD applies every file in `k8s/` from `main` within about 3 minutes. Each file there
+is only an `Application`, `k8s/NAME.yaml`, so every app has its own entry in the Argo CD
+UI. Never put anything else directly in `k8s/`. An app's own resources go in
+`k8s/NAME/`, which its Application reads. Deleting the Application deletes the app.
 
 ## 1. Ask
 
@@ -22,10 +24,11 @@ Get these from the user if they did not say:
   `nix run nixpkgs#kubernetes-helm -- show values REPO/CHART --repo URL --version X`
   (helm is not installed; this runs it through Nix).
 - **Image only**: write plain manifests (Deployment, Service, and so on) in the same
-  file, like `k8s/tailscale.yaml`. Pin the image to a version tag, never `latest`.
+  in `k8s/NAME/resources.yaml`, with an Application pointing at that folder, like
+  `k8s/tailscale.yaml`. Pin the image to a version tag, never `latest`.
 - **Our own code**: its own public repo whose CI builds `ghcr.io/fffinkel/NAME:COMMIT`
   on an ARM runner. Copy `fffinkel/bananamoney` (`.github/workflows/image.yaml`,
-  `Dockerfile`) and `k8s/bananamoney.yaml`. Deploy by setting the image tag to a commit
+  `Dockerfile`) and `k8s/bananamoney/`. Deploy by setting the image tag to a commit
   whose build passed. New GHCR images can start private: check that it pulls without
   a login.
 
@@ -38,7 +41,9 @@ docker manifest inspect IMAGE:TAG | grep arm64   # or: nix run nixpkgs#crane -- 
 ## 3. Write `k8s/NAME.yaml`
 
 Copy `k8s/podinfo.yaml` for a chart. Keep its finalizer, `automated` prune and
-selfHeal, and `CreateNamespace=true`. Namespace is the app's name.
+selfHeal, and `CreateNamespace=true`. Namespace is the app's name. If a chart app
+also needs its own resources (a secret, say), put them in `k8s/NAME/` and make that a
+second entry under `sources:`, like `k8s/cert-manager.yaml`.
 
 - **Resources**: set memory requests and limits. The Pis have little memory.
 - **Web address**: an Ingress with class `traefik`, host `NAME.mfinkel.net`, TLS
@@ -47,9 +52,11 @@ selfHeal, and `CreateNamespace=true`. Namespace is the app's name.
   `k8s/argocd.yaml`.
 - **Secrets**: an `ExternalSecret` from the `onepassword` ClusterSecretStore, with the
   `SkipDryRunOnMissingResource=true` annotation. Copy `tailscale-auth` in
-  `k8s/tailscale.yaml`. Never put a secret in the repo: it is public.
+  `k8s/tailscale/resources.yaml`. Never put a secret in the repo: it is public.
 - **Storage**: a PersistentVolumeClaim uses k3s's `local-path`, which keeps the data
-  on one Pi's disk and ties the pod to that Pi. Say so to the user.
+  on one Pi's disk and ties the pod to that Pi. Say so to the user. Annotate the PVC
+  and the Namespace with `argocd.argoproj.io/sync-options: Prune=false,Delete=false`,
+  so Argo CD never deletes the data, as in `k8s/bananamoney/resources.yaml`.
 - Comment anything a reader would not understand from the file alone.
 
 ## 4. Things only the user can do
@@ -80,7 +87,6 @@ ssh -i ~/.ssh/homelab -o IdentitiesOnly=yes admin@192.168.20.11 \
   sudo k3s kubectl -n argocd get application NAME
 ```
 
-An app made of plain manifests has no Application of its own: check `root` instead.
 Quote the remote command when it has spaces or braces (`jsonpath`), or the Pi's shell
 splits it. Wait for `Synced` and `Healthy`, then check the pods in the app's namespace. If it has
 a web address, `curl -sI https://NAME.mfinkel.net` once the certificate is issued

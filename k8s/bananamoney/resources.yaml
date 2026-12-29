@@ -36,6 +36,9 @@ spec:
     - secretKey: BANANAMONEY_ENABLEBANKING_KEY
       remoteRef:
         key: Enable Banking/private_key.pem # an attached file
+    - secretKey: BANANAMONEY_NTFY_TOPIC # the same topic as the cluster's alerts
+      remoteRef:
+        key: ntfy/credential
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

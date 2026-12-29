@@ -207,8 +207,8 @@ login password is a Password item named `BananaMoney` in the `Homelab` vault. Ca
 comes from [SimpleFIN](https://bridge.simplefin.org): its access URL is the `SimpleFIN`
 item, an API Credential. Santander comes from [Enable Banking](https://enablebanking.com):
 the `Enable Banking` item has an `application_id` field and the app's key attached as
-`private_key.pem`. To deploy a new version, set the image tag in
-`k8s/bananamoney/resources.yaml` to that commit.
+`private_key.pem`. New transactions are announced on the `ntfy` topic, with counts only. To
+deploy a new version, set the image tag in `k8s/bananamoney/resources.yaml` to that commit.
 
 **See metrics:** `kubectl -n monitoring port-forward svc/victoria-metrics-victoria-metrics-single-server 8428`,
 then open http://localhost:8428/vmui.

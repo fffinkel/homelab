@@ -57,6 +57,9 @@ second entry under `sources:`, like `k8s/cert-manager.yaml`.
   on one Pi's disk and ties the pod to that Pi. Say so to the user. Annotate the PVC
   and the Namespace with `argocd.argoproj.io/sync-options: Prune=false,Delete=false`,
   so Argo CD never deletes the data, as in `k8s/bananamoney/resources.yaml`.
+- **Read-only filesystem**: with `readOnlyRootFilesystem: true`, mount an `emptyDir` at
+  `/tmp`. SQLite and many other programs need it for temporary files, and fail
+  without it only on some operations (a migration, a big sort), not at first start.
 - Comment anything a reader would not understand from the file alone.
 
 ## 4. Things only the user can do
@@ -77,6 +80,11 @@ other sessions push too.
 A pod reads its secrets only when it starts. When you add a key to an app's secret,
 push that first and wait until the secret has the key, then push the new image.
 Otherwise the new pod can start without it.
+
+An app with one copy and `strategy: Recreate` (anything on SQLite) is down from when
+the old pod stops until the new one is ready. After a deploy that changes its
+database, watch the new pod's first start and logs, and be ready to roll the image
+tag back.
 
 ## 6. Check it
 

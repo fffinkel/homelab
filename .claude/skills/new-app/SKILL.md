@@ -1,0 +1,77 @@
+---
+name: new-app
+description: Add an app to the homelab k3s cluster through Argo CD. Use when the user wants to install, deploy, or stand up an app (a Helm chart or a container image) on the cluster.
+---
+
+# Add an app to the cluster
+
+Argo CD applies every file in `k8s/` from `main` within about 3 minutes. An app is
+one file, `k8s/NAME.yaml`. Deleting the file deletes the app.
+
+## 1. Ask
+
+Get these from the user if they did not say:
+
+- What the app is, and whether it should have a web address (`NAME.mfinkel.net`).
+- Whether it needs a secret (password, API key) or data that must survive restarts.
+
+## 2. Pick the source
+
+- **Helm chart (preferred)**: use the project's own chart, or a widely used community
+  one. Pin `targetRevision` to the latest release. Read its values with
+  `nix run nixpkgs#kubernetes-helm -- show values REPO/CHART --repo URL --version X`
+  (helm is not installed; this runs it through Nix).
+- **Image only**: write plain manifests (Deployment, Service, and so on) in the same
+  file, like `k8s/tailscale.yaml`. Pin the image to a version tag, never `latest`.
+
+Check that the image has a `linux/arm64` build. The Pis can run nothing else:
+
+```sh
+docker manifest inspect IMAGE:TAG | grep arm64   # or: nix run nixpkgs#crane -- manifest IMAGE:TAG
+```
+
+## 3. Write `k8s/NAME.yaml`
+
+Copy `k8s/podinfo.yaml` for a chart. Keep its finalizer, `automated` prune and
+selfHeal, and `CreateNamespace=true`. Namespace is the app's name.
+
+- **Resources**: set memory requests and limits. The Pis have little memory.
+- **Web address**: an Ingress with class `traefik`, host `NAME.mfinkel.net`, TLS
+  secret `NAME-tls`, and annotation `cert-manager.io/cluster-issuer: letsencrypt`.
+  Most charts take this under `ingress:` in their values. See `server.ingress` in
+  `k8s/argocd.yaml`.
+- **Secrets**: an `ExternalSecret` from the `onepassword` ClusterSecretStore, with the
+  `SkipDryRunOnMissingResource=true` annotation. Copy `tailscale-auth` in
+  `k8s/tailscale.yaml`. Never put a secret in the repo: it is public.
+- **Storage**: a PersistentVolumeClaim uses k3s's `local-path`, which keeps the data
+  on one Pi's disk and ties the pod to that Pi. Say so to the user.
+- Comment anything a reader would not understand from the file alone.
+
+## 4. Things only the user can do
+
+Tell the user, and wait for them:
+
+- **Secret**: name the item to create in the `Homelab` 1Password vault (case
+  matters), its type (API Credential), and the field. `remoteRef.key` is `ITEM/FIELD`.
+- **Web address**: add the name to `apps` in `terraform/dns.tf`. Ask before running
+  `terraform apply` in `terraform/`; it needs `CLOUDFLARE_API_TOKEN` and the UniFi
+  variables from README step 2. The name only works at home or over Tailscale.
+
+## 5. Ship
+
+Update the README if the app changes how the user does something. Commit with a short
+imperative message. Ask before pushing to `main`, and `git pull --rebase` first:
+other sessions push too.
+
+## 6. Check it
+
+Local `kubectl` points at work clusters. Use the Pis:
+
+```sh
+ssh -i ~/.ssh/homelab -o IdentitiesOnly=yes admin@192.168.20.11 \
+  sudo k3s kubectl -n argocd get application NAME
+```
+
+Wait for `Synced` and `Healthy`, then check the pods in the app's namespace. If it has
+a web address, `curl -sI https://NAME.mfinkel.net` once the certificate is issued
+(`kubectl -n NAME get certificate`; it takes a minute or two). Report what you saw.

@@ -180,6 +180,7 @@ Pis one at a time. Wait for each to be `Ready` before the next.
 **Change an app:** edit or add an Argo CD `Application` in `k8s/` and merge. Argo CD
 applies it within about 3 minutes, and undoes changes made by hand. Deleting a file
 deletes the app. CI skips changes that only touch `k8s/` or Markdown files.
+In Claude Code, `/new-app` walks through adding one.
 
 The Argo CD UI is at https://argo.mfinkel.net. Log in as `admin`, with the password in
 your `Private` vault in 1Password.

@@ -1,6 +1,6 @@
 # BananaMoney, our finance app: https://github.com/fffinkel/bananamoney
 # Its data is one SQLite file on one Pi's disk, so it runs one copy, on that Pi.
-# Its login password comes from 1Password (see the README).
+# Its login password and bank credentials come from 1Password (see the README).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -24,6 +24,9 @@ spec:
     - secretKey: BANANAMONEY_PASSWORD
       remoteRef:
         key: BananaMoney/password # item/field in the Homelab vault
+    - secretKey: BANANAMONEY_SIMPLEFIN_URL # Capital One
+      remoteRef:
+        key: SimpleFIN/credential
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -61,7 +64,7 @@ spec:
       containers:
         - name: bananamoney
           # Deploy a new version by changing this tag to its commit.
-          image: ghcr.io/fffinkel/bananamoney:761eab0a4f2ae471cc3e5b8c2f6d435ded1327ce
+          image: ghcr.io/fffinkel/bananamoney:ddb10d54459654cb6c9c891ed0efe25b471bf2e1
           envFrom:
             - secretRef:
                 name: bananamoney

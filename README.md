@@ -200,8 +200,9 @@ Then give the app an Ingress for `NAME.mfinkel.net` with the annotation
 
 **BananaMoney:** our finance app, from [its own repo](https://github.com/fffinkel/bananamoney),
 at https://bananamoney.mfinkel.net. Its login password is a Password item named `BananaMoney`
-in the `Homelab` vault. To deploy a new version, set the image tag in `k8s/bananamoney.yaml`
-to that commit.
+in the `Homelab` vault. Capital One comes from [SimpleFIN](https://bridge.simplefin.org): its
+access URL is the `SimpleFIN` item, an API Credential. To deploy a new version, set the
+image tag in `k8s/bananamoney.yaml` to that commit.
 
 **See metrics:** `kubectl -n monitoring port-forward svc/victoria-metrics-victoria-metrics-single-server 8428`,
 then open http://localhost:8428/vmui.

@@ -1,0 +1,21 @@
+# Computer, a Linux desktop in the browser. Its resources are in k8s/computer/.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: computer
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/fffinkel/homelab.git
+    targetRevision: main
+    path: k8s/computer
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: computer
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

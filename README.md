@@ -221,6 +221,11 @@ cluster only. The `Mailbox` item in the `Homelab` vault holds `username`, `passw
 Gmail app password) and a key per app, such as `bananamoney_key`. The senders each app may
 read are in `k8s/mailbox/resources.yaml`.
 
+**Computer:** a Linux desktop (Debian, XFCE) in the browser, at https://computer.mfinkel.net,
+from linuxserver's [webtop](https://github.com/linuxserver/docker-webtop). Its login is a
+Login item named `Computer` in the `Homelab` vault, with `username` and `password`. Anyone
+logged in has root in it. It runs on a worker, and its home folder stays on that Pi's disk.
+
 **See metrics:** `kubectl -n monitoring port-forward svc/victoria-metrics-victoria-metrics-single-server 8428`,
 then open http://localhost:8428/vmui.
 

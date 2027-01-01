@@ -1,0 +1,149 @@
+# Computer: a Linux desktop (Debian, XFCE) in the browser, at https://computer.mfinkel.net.
+# The desktop is linuxserver's webtop image: https://github.com/linuxserver/docker-webtop
+#
+# The home folder (/config) lives on one Pi's disk, so it runs one copy, on that Pi.
+# The login is HTTP basic auth from 1Password. Anyone past it has root in the
+# container (passwordless sudo), so the name only works at home or over Tailscale.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: computer
+  annotations:
+    # Never deleted by Argo CD: it would take the desktop's files with it.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: computer
+  namespace: computer
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword
+  target:
+    name: computer
+  data:
+    - secretKey: CUSTOM_USER
+      remoteRef:
+        key: Computer/username # item/field in the Homelab vault
+    - secretKey: PASSWORD
+      remoteRef:
+        key: Computer/password
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data
+  namespace: computer
+  annotations:
+    # Never deleted by Argo CD: it would take the desktop's files with it.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Gi # not enforced by local-path
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: computer
+  namespace: computer
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # the disk can only be used by one copy at a time
+  selector:
+    matchLabels:
+      app: computer
+  template:
+    metadata:
+      labels:
+        app: computer
+    spec:
+      affinity:
+        nodeAffinity:
+          # Workers only: keep a heavy desktop away from etcd.
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+      # No securityContext: the image starts as root and drops to abc (uid 1000) itself.
+      containers:
+        - name: computer
+          image: lscr.io/linuxserver/webtop:debian-xfce-51e92fb6-ls231
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: START_DOCKER # needs a privileged container, which this is not
+              value: "false"
+          envFrom:
+            - secretRef:
+                name: computer
+          ports:
+            - containerPort: 3000 # plain HTTP, for a proxy; Traefik does HTTPS
+          readinessProbe:
+            tcpSocket:
+              port: 3000
+          resources:
+            requests:
+              memory: 1Gi
+            limits:
+              memory: 4Gi
+          volumeMounts:
+            - name: data
+              mountPath: /config
+            - name: shm # browsers and the video encoder need a large /dev/shm
+              mountPath: /dev/shm
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: data
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: computer
+  namespace: computer
+spec:
+  selector:
+    app: computer
+  ports:
+    - port: 80
+      targetPort: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: computer
+  namespace: computer
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: computer.mfinkel.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: computer
+                port:
+                  number: 80
+  tls:
+    - hosts: [computer.mfinkel.net]
+      secretName: computer-tls

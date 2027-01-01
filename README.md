@@ -225,6 +225,21 @@ read are in `k8s/mailbox/resources.yaml`.
 from linuxserver's [webtop](https://github.com/linuxserver/docker-webtop). Its login is a
 Login item named `Computer` in the `Homelab` vault, with `username` and `password`. Anyone
 logged in has root in it. It runs on a worker, and its home folder stays on that Pi's disk.
+At each start it installs zsh and make, and the first start installs Nix. To get your tools
+and dotfiles, run this once in its terminal (the first run takes a while):
+
+```sh
+mkdir -p ~/src/github.com/fffinkel && cd ~/src/github.com/fffinkel
+git clone https://github.com/fffinkel/nix-config
+git clone --recurse-submodules https://github.com/fffinkel/dotfiles
+NIX_CONFIG='experimental-features = nix-command flakes' ~/.nix-profile/bin/nix \
+  run home-manager/master -- switch -b before-nix --flake ./nix-config#computer
+```
+
+Then, in a new terminal, run `make -C ~/src/github.com/fffinkel/dotfiles install`. After a
+change to nix-config, run `home-manager switch --flake ~/src/github.com/fffinkel/nix-config#computer`.
+Don't sign in to `op`, `gh` or cloud tools there unless you accept that anyone who gets
+past its login can read those credentials.
 
 **Backups:** BananaMoney's database is copied each night at 03:30 (Lisbon time),
 encrypted with [restic](https://restic.net), and uploaded to a Cloudflare R2 bucket. A

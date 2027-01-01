@@ -34,6 +34,34 @@ spec:
       remoteRef:
         key: Computer/password
 ---
+# Runs as root at each start, before the desktop. The image runs every file in
+# /custom-cont-init.d. Only /config and /nix survive a restart, so the apt
+# packages and the login shell are set up again each time.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: init
+  namespace: computer
+data:
+  setup.sh: |
+    set -euo pipefail
+
+    # zsh is the login shell. Nix's installer needs xz. make runs the dotfiles' install.
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+      zsh xz-utils make
+    chsh -s /usr/bin/zsh abc
+
+    # Nix, once, as the desktop user. /nix is its own volume.
+    if [ ! -e /nix/.installed ]; then
+      chown abc:abc /nix
+      curl -sSfL -o /tmp/nix-install https://releases.nixos.org/nix/nix-2.36.1/install
+      echo "70747cfedea7aa9306e0aed7344736d95602c7c85578a2d4b5f23e9a3f1bcd36  /tmp/nix-install" |
+        sha256sum -c -
+      su abc -s /bin/sh -c 'HOME=/config sh /tmp/nix-install --no-daemon --no-channel-add --no-modify-profile'
+      touch /nix/.installed
+    fi
+---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -48,6 +76,20 @@ spec:
   resources:
     requests:
       storage: 10Gi # not enforced by local-path
+---
+# Nix's store, so installed tools survive a restart. Everything in it can be
+# rebuilt: delete it to start Nix over.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nix
+  namespace: computer
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 20Gi # not enforced by local-path
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -101,12 +143,24 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /config
+            - name: nix
+              mountPath: /nix
+            - name: init
+              mountPath: /custom-cont-init.d
+              readOnly: true
             - name: shm # browsers and the video encoder need a large /dev/shm
               mountPath: /dev/shm
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: data
+        - name: nix
+          persistentVolumeClaim:
+            claimName: nix
+        - name: init
+          configMap:
+            name: init
+            defaultMode: 0755
         - name: shm
           emptyDir:
             medium: Memory

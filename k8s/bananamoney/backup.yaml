@@ -1,0 +1,142 @@
+# Nightly backup of BananaMoney's database to Cloudflare R2, encrypted by restic
+# (https://restic.net) before it leaves the cluster. A failed backup sends an ntfy
+# notification. Keeps 7 daily, 4 weekly and 12 monthly copies.
+#
+# The 1Password item `Backups` (Homelab vault, API Credential) holds the R2 access key
+# (username), its secret (credential), `repository` (s3:https://ACCOUNT.r2.cloudflarestorage.com/BUCKET)
+# and `restic_password`. Without restic_password the backups cannot be read.
+#
+# Restore (stop the app first, so it does not write while the file is replaced):
+#   1. Read the four values from the Backups item and export them as below, with
+#      RESTIC_REPOSITORY set to the repository plus /bananamoney.
+#   2. restic snapshots                          lists the copies
+#   3. restic restore latest --target ./restore  gives ./restore/backup/bananamoney.db
+#   4. kubectl -n bananamoney scale deploy/bananamoney --replicas=0, copy the file over
+#      the one in the `data` volume on its Pi (remove the -wal and -shm files next to
+#      it), then scale back to 1.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: backup
+  namespace: bananamoney
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword
+  target:
+    name: backup
+  data:
+    - secretKey: AWS_ACCESS_KEY_ID
+      remoteRef:
+        key: Backups/username
+    - secretKey: AWS_SECRET_ACCESS_KEY
+      remoteRef:
+        key: Backups/credential
+    - secretKey: RESTIC_REPOSITORY_BASE
+      remoteRef:
+        key: Backups/repository
+    - secretKey: RESTIC_PASSWORD
+      remoteRef:
+        key: Backups/restic_password
+    - secretKey: NTFY_TOPIC
+      remoteRef:
+        key: ntfy/credential
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+  namespace: bananamoney
+spec:
+  schedule: "30 3 * * *"
+  timeZone: Europe/Lisbon
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0 # a failure notifies; tomorrow's run tries again
+      activeDeadlineSeconds: 1800
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+          containers:
+            # Copies the database while the app keeps running. Same image as the app.
+            - name: snapshot
+              image: ghcr.io/fffinkel/bananamoney:4702c42e2606837942b8dfd3d5ee229e0260e1b0
+              args: [snapshot, /backup/bananamoney.db]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+                - name: backup
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+            # Waits for the copy, then encrypts and uploads it.
+            - name: restic
+              image: restic/restic:0.20.0
+              command: [/bin/sh, -c]
+              args:
+                - |
+                  set -u
+                  fail() {
+                    echo "backup failed: $1"
+                    wget -q -O /dev/null --header "Title: BananaMoney backup failed" --header "Tags: warning" \
+                      --post-data "$1. Logs: kubectl -n bananamoney logs -l job-name --all-containers" \
+                      "https://ntfy.sh/$NTFY_TOPIC" || true
+                    exit 1
+                  }
+                  for i in $(seq 1 120); do [ -f /backup/bananamoney.db ] && break; sleep 5; done
+                  [ -f /backup/bananamoney.db ] || fail "the database copy was not made"
+                  export RESTIC_REPOSITORY="$RESTIC_REPOSITORY_BASE/bananamoney"
+                  restic cat config >/dev/null 2>&1 || restic init || fail "could not open or create the repository"
+                  restic backup --host homelab --tag bananamoney /backup/bananamoney.db || fail "upload failed"
+                  restic forget --host homelab --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune || fail "removing old copies failed"
+                  restic check || fail "the repository check found a problem"
+                  echo "backup done"
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: RESTIC_CACHE_DIR
+                  value: /tmp/restic-cache
+                - name: AWS_DEFAULT_REGION
+                  value: auto # what R2 expects
+              envFrom:
+                - secretRef:
+                    name: backup
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: data
+            - name: backup
+              emptyDir:
+                sizeLimit: 512Mi
+            - name: tmp
+              emptyDir:
+                sizeLimit: 512Mi

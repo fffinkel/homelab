@@ -71,7 +71,7 @@ spec:
           containers:
             # Copies the database while the app keeps running. Same image as the app.
             - name: snapshot
-              image: ghcr.io/fffinkel/bananamoney:4702c42e2606837942b8dfd3d5ee229e0260e1b0
+              image: ghcr.io/fffinkel/bananamoney:9af947a39828e23d1de3e5a4886c5b0973c1bb14
               args: [snapshot, /backup/bananamoney.db]
               securityContext:
                 allowPrivilegeEscalation: false

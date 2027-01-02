@@ -244,10 +244,13 @@ past its login can read those credentials.
 
 **Backups:** BananaMoney's database is copied each night at 03:30 (Lisbon time),
 encrypted with [restic](https://restic.net), and uploaded to a Cloudflare R2 bucket. A
-failed backup sends an ntfy notification. The R2 key and the restic password are in the
-`Backups` item in the `Homelab` vault: without the password the backups can't be read.
-How to restore is at the top of `k8s/bananamoney/backup.yaml`. When deploying a new
-BananaMoney version, set its image tag in both files in `k8s/bananamoney/`.
+failed backup sends an ntfy notification, and an alert fires if there is no successful
+backup for 26 hours (through
+[kube-state-metrics](https://github.com/kubernetes/kube-state-metrics)). The R2 key and
+the restic password are in the `Backups` item in the `Homelab` vault: without the
+password the backups can't be read. How to restore is at the top of
+`k8s/bananamoney/backup.yaml`. When deploying a new BananaMoney version, set its image
+tag in both files in `k8s/bananamoney/`.
 
 **See metrics:** `kubectl -n monitoring port-forward svc/victoria-metrics-victoria-metrics-single-server 8428`,
 then open http://localhost:8428/vmui.

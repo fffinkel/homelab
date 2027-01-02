@@ -1,0 +1,33 @@
+# Turns the state of Kubernetes objects (jobs, cron jobs, pods, ...) into metrics.
+# VictoriaMetrics scrapes it through the prometheus.io/scrape annotation the chart adds
+# to its service. Used by the backup alert in k8s/alerts.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-state-metrics
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-state-metrics
+    targetRevision: 9.2.0
+    helm:
+      valuesObject:
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 192Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-state-metrics
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

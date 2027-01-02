@@ -99,13 +99,21 @@ spec:
                       "https://ntfy.sh/$NTFY_TOPIC" || true
                     exit 1
                   }
+                  # restic retries an unreachable repository for many minutes. Stop it at 25
+                  # minutes, so fail() runs before activeDeadlineSeconds kills the pod.
+                  end=$(( $(date +%s) + 1500 ))
+                  r() {
+                    left=$(( end - $(date +%s) ))
+                    [ "$left" -gt 0 ] || { echo "out of time"; return 1; }
+                    timeout "$left" restic "$@" || { s=$?; case $s in 124|143) echo "timed out";; esac; return "$s"; }
+                  }
                   for i in $(seq 1 120); do [ -f /backup/bananamoney.db ] && break; sleep 5; done
                   [ -f /backup/bananamoney.db ] || fail "the database copy was not made"
                   export RESTIC_REPOSITORY="$RESTIC_REPOSITORY_BASE/bananamoney"
-                  restic cat config >/dev/null 2>&1 || restic init || fail "could not open or create the repository"
-                  restic backup --host homelab --tag bananamoney /backup/bananamoney.db || fail "upload failed"
-                  restic forget --host homelab --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune || fail "removing old copies failed"
-                  restic check || fail "the repository check found a problem"
+                  r cat config >/dev/null 2>&1 || r init || fail "could not open or create the repository"
+                  r backup --host homelab --tag bananamoney /backup/bananamoney.db || fail "upload failed"
+                  r forget --host homelab --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune || fail "removing old copies failed"
+                  r check || fail "the repository check found a problem"
                   echo "backup done"
               env:
                 - name: HOME

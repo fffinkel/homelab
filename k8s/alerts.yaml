@@ -38,6 +38,19 @@ spec:
                           severity: critical
                         annotations:
                           summary: '{{ $value }} of 5 nodes are up. Not answering:{{ range query "up{job=\"kubernetes-nodes\"} == 0" }} {{ .Labels.instance }}{{ end }}'
+                  # The backup job notifies on its own when its script fails. This catches the
+                  # rest: a job killed, never started, or kube-state-metrics down.
+                  - name: backups
+                    rules:
+                      - alert: BackupMissing
+                        expr: |
+                          time() - max(kube_cronjob_status_last_successful_time{cronjob="backup"}) > 26 * 3600
+                          or absent(kube_cronjob_status_last_successful_time{cronjob="backup"})
+                        for: 10m
+                        labels:
+                          severity: critical
+                        annotations:
+                          summary: No successful BananaMoney backup in the last 26 hours, or its metrics are missing. See kubectl -n bananamoney get jobs
           alertmanager:
             enabled: true
             config:

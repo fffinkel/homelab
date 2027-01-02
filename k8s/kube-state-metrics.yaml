@@ -16,6 +16,10 @@ spec:
     targetRevision: 9.2.0
     helm:
       valuesObject:
+        service:
+          annotations:
+            # VictoriaMetrics skips a service unless this matches the container's port.
+            prometheus.io/port: "8080"
         resources:
           requests:
             cpu: 10m

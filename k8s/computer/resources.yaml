@@ -127,6 +127,8 @@ spec:
               value: "1000"
             - name: START_DOCKER # needs a privileged container, which this is not
               value: "false"
+            - name: SHELL # the image sets bash; terminals open this. setup.sh installs it.
+              value: /usr/bin/zsh
           envFrom:
             - secretRef:
                 name: computer

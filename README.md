@@ -232,8 +232,9 @@ and dotfiles, run this once in its terminal (the first run takes a while):
 mkdir -p ~/src/github.com/fffinkel && cd ~/src/github.com/fffinkel
 git clone https://github.com/fffinkel/nix-config
 git clone --recurse-submodules https://github.com/fffinkel/dotfiles
-NIX_CONFIG='experimental-features = nix-command flakes' ~/.nix-profile/bin/nix \
-  run home-manager/master -- switch -b before-nix --flake ./nix-config#computer
+. ~/.nix-profile/etc/profile.d/nix.sh
+NIX_CONFIG='experimental-features = nix-command flakes' \
+  nix run home-manager/master -- switch -b before-nix --flake ./nix-config#computer
 ```
 
 Then, in a new terminal, run `make -C ~/src/github.com/fffinkel/dotfiles install`. After a
